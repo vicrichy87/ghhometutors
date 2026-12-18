@@ -11,6 +11,12 @@ const ROLE_DASHBOARDS = {
   student: '/dashboard/student',
 };
 
+function getSafeNextPath(nextParam) {
+  if (typeof nextParam !== 'string') return null;
+  if (!nextParam.startsWith('/') || nextParam.startsWith('//')) return null;
+  return nextParam;
+}
+
 export default function Login() {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -23,42 +29,64 @@ export default function Login() {
     setError('');
     setLoading(true);
 
-    const { data, error: signInError } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
+    try {
+      const cleanEmail = email.trim().toLowerCase();
 
-    if (signInError) {
-      setError(signInError.message);
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+
+      if (signInError) {
+        setError(signInError.message);
+        setLoading(false);
+        return;
+      }
+
+      const userId = data?.user?.id;
+      if (!userId) {
+        setError('Sign-in succeeded, but no user session was returned.');
+        setLoading(false);
+        return;
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('role, is_active')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (profileError) {
+        setError(`Profile lookup failed: ${profileError.message}`);
+        setLoading(false);
+        return;
+      }
+
+      if (!profile) {
+        setError('No profile record was found for this account in public.profiles.');
+        setLoading(false);
+        return;
+      }
+
+      if (profile.is_active === false) {
+        await supabase.auth.signOut();
+        setError('This account has been suspended. Contact GH Home Tutors support.');
+        setLoading(false);
+        return;
+      }
+
+      const nextPath = getSafeNextPath(router.query?.next);
+      const destination =
+        nextPath || ROLE_DASHBOARDS[profile.role] || '/dashboard/student';
+
+      const navigated = await router.push(destination);
+      if (!navigated && typeof window !== 'undefined') {
+        window.location.assign(destination);
+      }
+    } catch (err) {
+      setError(err?.message || 'Unable to sign in. Please try again.');
       setLoading(false);
-      return;
     }
-
-    const userId = data.user.id;
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('role, is_active')
-      .eq('id', userId)
-      .single();
-
-    if (profileError || !profile) {
-      router.push('/dashboard/student');
-      return;
-    }
-
-    if (profile.is_active === false) {
-      await supabase.auth.signOut();
-      setError('This account has been suspended. Contact GH Home Tutors support.');
-      setLoading(false);
-      return;
-    }
-
-    const nextPath =
-      typeof router.query.next === 'string' && router.query.next.startsWith('/')
-        ? router.query.next
-        : null;
-
-    router.push(nextPath || ROLE_DASHBOARDS[profile.role] || '/dashboard/student');
   };
 
   return (
@@ -91,6 +119,7 @@ export default function Login() {
             <input
               type="email"
               placeholder="Email Address"
+              autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -99,6 +128,7 @@ export default function Login() {
             <input
               type="password"
               placeholder="Password"
+              autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
