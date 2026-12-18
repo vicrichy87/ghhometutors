@@ -4,6 +4,13 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { supabase } from '../lib/supabaseClient';
 
+const ROLE_DASHBOARDS = {
+  admin: '/dashboard/admin',
+  tutor: '/dashboard/tutor',
+  parent: '/dashboard/parent',
+  student: '/dashboard/student',
+};
+
 export default function Login() {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -30,7 +37,7 @@ export default function Login() {
     const userId = data.user.id;
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('role')
+      .select('role, is_active')
       .eq('id', userId)
       .single();
 
@@ -39,9 +46,19 @@ export default function Login() {
       return;
     }
 
-    if (profile.role === 'tutor') router.push('/dashboard/tutor');
-    else if (profile.role === 'parent') router.push('/dashboard/parent');
-    else router.push('/dashboard/student');
+    if (profile.is_active === false) {
+      await supabase.auth.signOut();
+      setError('This account has been suspended. Contact GH Home Tutors support.');
+      setLoading(false);
+      return;
+    }
+
+    const nextPath =
+      typeof router.query.next === 'string' && router.query.next.startsWith('/')
+        ? router.query.next
+        : null;
+
+    router.push(nextPath || ROLE_DASHBOARDS[profile.role] || '/dashboard/student');
   };
 
   return (
@@ -61,7 +78,7 @@ export default function Login() {
 
           <h1 className="text-2xl font-bold text-slate-900">Welcome back</h1>
           <p className="text-sm text-slate-600 mt-1 mb-6">
-            Sign in to manage lessons, learners, or tutor listings.
+            Sign in to manage lessons, learners, tutor listings, or platform operations.
           </p>
 
           {error && (
