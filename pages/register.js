@@ -1,0 +1,179 @@
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/router';
+import Head from 'next/head';
+import Link from 'next/link';
+import { supabase } from '../lib/supabaseClient';
+
+export default function Register() {
+  const router = useRouter();
+  const [role, setRole] = useState('parent');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [location, setLocation] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const qRole = router.query.role;
+    if (qRole && ['student', 'parent', 'tutor'].includes(String(qRole))) {
+      setRole(String(qRole));
+    }
+  }, [router.query.role]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setInfo('');
+    setLoading(true);
+
+    const normalizedPhone = phone.trim();
+
+    const { data, error: signUpError } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: {
+          full_name: fullName.trim(),
+          phone: normalizedPhone || null,
+          location: location.trim() || null,
+          role,
+        },
+      },
+    });
+
+    if (signUpError) {
+      setError(signUpError.message);
+      setLoading(false);
+      return;
+    }
+
+    // If email confirmation is disabled, Supabase returns an active session immediately
+    if (data?.session) {
+      router.push(`/dashboard/${role}`);
+      return;
+    }
+
+    setInfo(
+      'Account created. Check your email to confirm your address, then log in to access your dashboard.'
+    );
+    setLoading(false);
+  };
+
+  return (
+    <>
+      <Head>
+        <title>Create Account | GH Home Tutors</title>
+      </Head>
+
+      <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-lg border border-slate-200 p-8">
+          <Link href="/" className="inline-flex items-center gap-2 mb-6">
+            <img src="/logo.png" alt="GH Home Tutors" className="h-8 w-auto" />
+            <span className="font-bold text-slate-900">
+              GH Home <span className="text-emerald-700">Tutors</span>
+            </span>
+          </Link>
+
+          <h1 className="text-2xl font-bold text-slate-900">Create an account</h1>
+          <p className="text-sm text-slate-600 mt-1 mb-6">
+            Choose how you want to use GH Home Tutors.
+          </p>
+
+          {error && (
+            <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+              {error}
+            </div>
+          )}
+          {info && (
+            <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
+              {info}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { key: 'parent', label: 'Parent' },
+                { key: 'student', label: 'Student' },
+                { key: 'tutor', label: 'Tutor' },
+              ].map((item) => (
+                <button
+                  type="button"
+                  key={item.key}
+                  onClick={() => setRole(item.key)}
+                  className={`py-2.5 px-3 rounded-xl text-sm font-semibold border transition ${
+                    role === item.key
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="text"
+              placeholder="Full Name"
+              required
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+            />
+            <input
+              type="email"
+              placeholder="Email Address"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+            />
+            <input
+              type="tel"
+              placeholder="Phone / WhatsApp (e.g. 0240000000)"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+            />
+            <input
+              type="text"
+              placeholder="Area / City (e.g. East Legon, Accra)"
+              required
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+            />
+            <input
+              type="password"
+              placeholder="Password (min. 6 characters)"
+              minLength={6}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+            />
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-slate-900 text-white py-3 rounded-xl text-sm font-semibold hover:bg-emerald-800 transition disabled:opacity-50"
+            >
+              {loading ? 'Creating account...' : `Sign up as ${role}`}
+            </button>
+          </form>
+
+          <p className="mt-5 text-center text-sm text-slate-600">
+            Already have an account?{' '}
+            <Link href="/login" className="text-emerald-700 font-semibold hover:underline">
+              Log in
+            </Link>
+          </p>
+        </div>
+      </div>
+    </>
+  );
+}
