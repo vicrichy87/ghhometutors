@@ -133,56 +133,88 @@ function MultiSelectDropdown({ label, placeholder, options, selected, onChange }
 
 function TutorWorkspace({ user, profile }) {
   const router = useRouter();
+  const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url || '');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [tutorProfile, setTutorProfile] = useState({
     headline: '',
-    bio: '',
-    years_experience: 0,
-    subjects: [],
-    levels: [],
-    hourly_rate_ghs: '',
-    mode: 'both',
-    availability_notes: '',
-    is_published: false,
-    verification_status: 'unverified',
-  });
-  const [bookings, setBookings] = useState([]);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
+  const handleAvatarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-  useEffect(() => {
-    async function loadData() {
-      const { data: tp } = await supabase
-        .from('tutor_profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single();
-
-      if (tp) {
-        setTutorProfile({
-          headline: tp.headline || '',
-          bio: tp.bio || '',
-          years_experience: tp.years_experience || 0,
-          subjects: Array.isArray(tp.subjects) ? tp.subjects : [],
-          levels: Array.isArray(tp.levels) ? tp.levels : [],
-          hourly_rate_ghs: tp.hourly_rate_ghs ?? '',
-          mode: tp.mode || 'both',
-          availability_notes: tp.availability_notes || '',
-          is_published: Boolean(tp.is_published),
-          verification_status: tp.verification_status || 'unverified',
-        });
-      }
-
-      const { data: reqs } = await supabase
-        .from('booking_requests')
-        .select('*')
-        .eq('tutor_id', user.id)
-        .order('created_at', { ascending: false });
-
-      setBookings(reqs || []);
+    if (!file.type.startsWith('image/')) {
+      setMessage('Please choose a valid image file (JPG, PNG, or WebP).');
+      return;
     }
 
-    loadData();
-  }, [user.id]);
+    if (file.size > 2 * 1024 * 1024) {
+      setMessage('Image must be 2 MB or smaller.');
+      return;
+    }
+
+    setUploadingAvatar(true);
+    setMessage('');
+
+    try {
+      const ext = file.name.split('.').pop();
+      const filePath = `${user.id}/avatar-${Date.now()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(filePath, file, { upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data: publicUrlData } = supabase.storage
+        .from('avatars')
+        .getPublicUrl(filePath);
+
+      const newUrl = publicUrlData.publicUrl;
+
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: newUrl })
+        .eq('id', user.id);
+
+      if (updateError) throw updateError;
+
+      setAvatarUrl(newUrl);
+      setMessage('Profile picture updated.');
+    } catch (err) {
+      setMessage(err.message || 'Could not upload profile picture.');
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!avatarUrl) return;
+    setUploadingAvatar(true);
+    setMessage('');
+
+    try {
+      const marker = '/avatars/';
+      const idx = avatarUrl.indexOf(marker);
+      if (idx !== -1) {
+        const storagePath = avatarUrl.slice(idx + marker.length);
+        await supabase.storage.from('avatars').remove([storagePath]);
+      }
+
+      const { error } = await supabase
+        .from('profiles')
+        .update({ avatar_url: null })
+        .eq('id', user.id);
+
+      if (error) throw error;
+
+      setAvatarUrl('');
+      setMessage('Profile picture removed.');
+    } catch (err) {
+      setMessage(err.message || 'Could not remove profile picture.');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -282,6 +314,49 @@ function TutorWorkspace({ user, profile }) {
                 {message}
               </div>
             )}
+
+            <div className="mb-6 flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={profile.full_name || 'Profile picture'}
+                  className="h-16 w-16 rounded-full object-cover border border-slate-300"
+                />
+              ) : (
+                <div className="h-16 w-16 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xl flex items-center justify-center border border-emerald-200">
+                  {(profile.full_name || 'U').charAt(0).toUpperCase()}
+                </div>
+              )}
+
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-slate-900">Profile Picture</p>
+                <p className="text-xs text-slate-500 mb-2">
+                  JPG, PNG, or WebP. Max 2 MB.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="cursor-pointer inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 transition">
+                    {uploadingAvatar ? 'Working...' : avatarUrl ? 'Change Photo' : 'Upload Photo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAvatarUpload}
+                      disabled={uploadingAvatar}
+                      className="hidden"
+                    />
+                  </label>
+                  {avatarUrl && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveAvatar}
+                      disabled={uploadingAvatar}
+                      className="inline-flex items-center px-3 py-1.5 rounded-lg border border-red-200 bg-white text-red-700 text-xs font-semibold hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Remove Photo
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
 
             <form onSubmit={handleSave} className="space-y-4">
               <div>
