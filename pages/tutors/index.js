@@ -4,6 +4,31 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { supabase } from '../../lib/supabaseClient';
 
+const GHANA_CITIES = [
+  'Accra',
+  'Tema',
+  'Kumasi',
+  'Takoradi',
+  'Sekondi',
+  'Cape Coast',
+  'Tamale',
+  'Sunyani',
+  'Koforidua',
+  'Ho',
+  'Techiman',
+  'Obuasi',
+  'Bolgatanga',
+  'Wa',
+  'Kasoa',
+  'Ashaiman',
+  'Madina',
+  'Spintex',
+  'East Legon',
+  'Cantonments',
+  'Airport Residential',
+  'Other',
+];
+
 export default function TutorsDirectory() {
   const router = useRouter();
   const [tutors, setTutors] = useState([]);
@@ -146,13 +171,18 @@ export default function TutorsDirectory() {
               placeholder="Subject or level (e.g. Maths, SHS)"
               className="border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
             />
-            <input
-              type="text"
+            <select
               value={locationFilter}
               onChange={(e) => setLocationFilter(e.target.value)}
-              placeholder="Area (e.g. East Legon, Kumasi)"
-              className="border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
-            />
+              className="border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+            >
+              <option value="">All cities</option>
+              {GHANA_CITIES.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+            </select>
             <select
               value={modeFilter}
               onChange={(e) => setModeFilter(e.target.value)}
