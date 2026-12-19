@@ -5,14 +5,140 @@ import { useRouter } from 'next/router';
 import ProtectedRoute from '../../components/ProtectedRoute';
 import { supabase } from '../../lib/supabaseClient';
 
+const SUBJECT_OPTIONS = [
+  'Core Maths',
+  'Elective Maths',
+  'Integrated Science',
+  'Physics',
+  'Chemistry',
+  'Biology',
+  'English Language',
+  'Literature-in-English',
+  'Social Studies',
+  'French',
+  'ICT / Computing',
+  'Coding & Programming',
+  'Accounting',
+  'Economics',
+  'Business Management',
+  'Geography',
+  'History',
+  'Government',
+  'Religious & Moral Education',
+  'Creative Arts',
+  'Early Reading & Phonics',
+  'Twi / Local Languages',
+];
+
+const LEVEL_OPTIONS = [
+  'KG / Early Years',
+  'Lower Primary (P1–P3)',
+  'Upper Primary (P4–P6)',
+  'JHS / BECE',
+  'SHS / WASSCE',
+  'Cambridge Primary',
+  'IGCSE',
+  'A-Level',
+  'IB',
+  'University / Tertiary',
+  'Adult Learner',
+];
+
+function MultiSelectDropdown({ label, placeholder, options, selected, onChange }) {
+  const [open, setOpen] = useState(false);
+
+  const toggleOption = (option) => {
+    if (selected.includes(option)) {
+      onChange(selected.filter((item) => item !== option));
+    } else {
+      onChange([...selected, option]);
+    }
+  };
+
+  return (
+    <div className="relative">
+      <label className="block text-xs font-semibold text-slate-700 mb-1">
+        {label}
+      </label>
+
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="w-full min-h-[42px] border border-slate-300 rounded-xl px-3.5 py-2 text-sm bg-white flex items-center justify-between gap-2 text-left hover:border-slate-400 focus:outline-none focus:border-emerald-600"
+      >
+        <span className="text-slate-700 truncate">
+          {selected.length > 0 ? `${selected.length} selected` : placeholder}
+        </span>
+        <span className="text-xs text-slate-500">{open ? '▲' : '▼'}</span>
+      </button>
+
+      {selected.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-2">
+          {selected.map((item) => (
+            <span
+              key={item}
+              className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 text-xs font-medium"
+            >
+              {item}
+              <button
+                type="button"
+                onClick={() => toggleOption(item)}
+                className="hover:text-emerald-950 font-bold leading-none"
+                aria-label={`Remove ${item}`}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {open && (
+        <div className="absolute z-20 mt-1.5 w-full max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg p-2 space-y-1">
+          {options.map((option) => {
+            const checked = selected.includes(option);
+            return (
+              <label
+                key={option}
+                className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-sm cursor-pointer transition ${
+                  checked
+                    ? 'bg-emerald-50 text-emerald-900 font-medium'
+                    : 'hover:bg-slate-50 text-slate-700'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggleOption(option)}
+                  className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                />
+                <span>{option}</span>
+              </label>
+            );
+          })}
+          <div className="pt-1.5 border-t border-slate-100 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="text-xs font-semibold text-emerald-700 px-2.5 py-1 hover:bg-emerald-50 rounded-lg"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TutorWorkspace({ user, profile }) {
   const router = useRouter();
   const [tutorProfile, setTutorProfile] = useState({
     headline: '',
     bio: '',
     years_experience: 0,
-    subjects_text: '',
-    levels_text: '',
+    subjects: [],
+    levels: [],
     hourly_rate_ghs: '',
     mode: 'both',
     availability_notes: '',
@@ -36,8 +162,8 @@ function TutorWorkspace({ user, profile }) {
           headline: tp.headline || '',
           bio: tp.bio || '',
           years_experience: tp.years_experience || 0,
-          subjects_text: (tp.subjects || []).join(', '),
-          levels_text: (tp.levels || []).join(', '),
+          subjects: Array.isArray(tp.subjects) ? tp.subjects : [],
+          levels: Array.isArray(tp.levels) ? tp.levels : [],
           hourly_rate_ghs: tp.hourly_rate_ghs ?? '',
           mode: tp.mode || 'both',
           availability_notes: tp.availability_notes || '',
@@ -63,22 +189,13 @@ function TutorWorkspace({ user, profile }) {
     setSaving(true);
     setMessage('');
 
-    const subjects = tutorProfile.subjects_text
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const levels = tutorProfile.levels_text
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
     const { error } = await supabase.from('tutor_profiles').upsert({
       id: user.id,
       headline: tutorProfile.headline.trim(),
       bio: tutorProfile.bio.trim(),
       years_experience: Number(tutorProfile.years_experience) || 0,
-      subjects,
-      levels,
+      subjects: tutorProfile.subjects,
+      levels: tutorProfile.levels,
       hourly_rate_ghs:
         tutorProfile.hourly_rate_ghs === ''
           ? null
@@ -153,10 +270,7 @@ function TutorWorkspace({ user, profile }) {
                   type="checkbox"
                   checked={tutorProfile.is_published}
                   onChange={(e) =>
-                    setTutorProfile((p) => ({
-                      ...p,
-                      is_published: e.target.checked,
-                    }))
+                    setTutorProfile((p) => ({ ...p, is_published: e.target.checked }))
                   }
                 />
                 Published
@@ -170,24 +284,36 @@ function TutorWorkspace({ user, profile }) {
             )}
 
             <form onSubmit={handleSave} className="space-y-4">
-              <input
-                type="text"
-                placeholder="Headline (e.g. WASSCE Core Maths & Physics Specialist)"
-                value={tutorProfile.headline}
-                onChange={(e) =>
-                  setTutorProfile((p) => ({ ...p, headline: e.target.value }))
-                }
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-              />
-              <textarea
-                rows={3}
-                placeholder="Short bio & teaching approach..."
-                value={tutorProfile.bio}
-                onChange={(e) =>
-                  setTutorProfile((p) => ({ ...p, bio: e.target.value }))
-                }
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-              />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Headline
+                </label>
+                <input
+                  type="text"
+                  placeholder="Headline (e.g. WASSCE Core Maths & Physics Specialist)"
+                  value={tutorProfile.headline}
+                  onChange={(e) =>
+                    setTutorProfile((p) => ({ ...p, headline: e.target.value }))
+                  }
+                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Short Bio &amp; Teaching Approach
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Short bio & teaching approach..."
+                  value={tutorProfile.bio}
+                  onChange={(e) =>
+                    setTutorProfile((p) => ({ ...p, bio: e.target.value }))
+                  }
+                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -242,42 +368,45 @@ function TutorWorkspace({ user, profile }) {
                   </select>
                 </div>
               </div>
-              <input
-                type="text"
-                placeholder="Subjects (comma-separated: Core Maths, Physics, ICT)"
-                value={tutorProfile.subjects_text}
-                onChange={(e) =>
-                  setTutorProfile((p) => ({
-                    ...p,
-                    subjects_text: e.target.value,
-                  }))
+
+              <MultiSelectDropdown
+                label="Subjects"
+                placeholder="Select subjects you teach"
+                options={SUBJECT_OPTIONS}
+                selected={tutorProfile.subjects}
+                onChange={(nextSubjects) =>
+                  setTutorProfile((p) => ({ ...p, subjects: nextSubjects }))
                 }
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
               />
-              <input
-                type="text"
-                placeholder="Levels (comma-separated: JHS, SHS, IGCSE)"
-                value={tutorProfile.levels_text}
-                onChange={(e) =>
-                  setTutorProfile((p) => ({
-                    ...p,
-                    levels_text: e.target.value,
-                  }))
+
+              <MultiSelectDropdown
+                label="Levels"
+                placeholder="Select levels you teach"
+                options={LEVEL_OPTIONS}
+                selected={tutorProfile.levels}
+                onChange={(nextLevels) =>
+                  setTutorProfile((p) => ({ ...p, levels: nextLevels }))
                 }
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
               />
-              <input
-                type="text"
-                placeholder="Availability (e.g. Weekdays 4pm–7pm, Saturdays)"
-                value={tutorProfile.availability_notes}
-                onChange={(e) =>
-                  setTutorProfile((p) => ({
-                    ...p,
-                    availability_notes: e.target.value,
-                  }))
-                }
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-              />
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Availability
+                </label>
+                <input
+                  type="text"
+                  placeholder="Availability (e.g. Weekdays 4pm–7pm, Saturdays)"
+                  value={tutorProfile.availability_notes}
+                  onChange={(e) =>
+                    setTutorProfile((p) => ({
+                      ...p,
+                      availability_notes: e.target.value,
+                    }))
+                  }
+                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                />
+              </div>
+
               <button
                 type="submit"
                 disabled={saving}
@@ -297,17 +426,12 @@ function TutorWorkspace({ user, profile }) {
             ) : (
               <div className="space-y-3">
                 {bookings.map((b) => (
-                  <div
-                    key={b.id}
-                    className="border border-slate-200 rounded-xl p-4"
-                  >
+                  <div key={b.id} className="border border-slate-200 rounded-xl p-4">
                     <div className="flex items-center justify-between text-sm font-semibold">
                       <span>
                         {b.subject} • {b.student_level}
                       </span>
-                      <span className="capitalize text-emerald-700">
-                        {b.status}
-                      </span>
+                      <span className="capitalize text-emerald-700">{b.status}</span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
                       Mode: {b.preferred_mode} • {b.sessions_per_week}x/week
@@ -334,9 +458,7 @@ function TutorWorkspace({ user, profile }) {
                       )}
                       {b.status === 'accepted' && (
                         <button
-                          onClick={() =>
-                            updateBookingStatus(b.id, 'completed')
-                          }
+                          onClick={() => updateBookingStatus(b.id, 'completed')}
                           className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-lg"
                         >
                           Mark Completed
