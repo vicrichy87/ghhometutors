@@ -34,11 +34,63 @@ export default function TutorsDirectory() {
   const [tutors, setTutors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [sessionUser, setSessionUser] = useState(null);
+  const [userRole, setUserRole] = useState(null);
 
   const [subjectFilter, setSubjectFilter] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
   const [modeFilter, setModeFilter] = useState('all');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadSession() {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData?.session?.user || null;
+      if (!active) return;
+      setSessionUser(user);
+
+      if (user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+        if (active && profile?.role) {
+          setUserRole(profile.role);
+        }
+      }
+    }
+
+    loadSession();
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setSessionUser(session?.user || null);
+      if (!session?.user) setUserRole(null);
+    });
+
+    return () => {
+      active = false;
+      listener?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    setSessionUser(null);
+    setUserRole(null);
+  };
+
+  const dashboardHref =
+    userRole === 'admin'
+      ? '/dashboard/admin'
+      : userRole === 'tutor'
+      ? '/dashboard/tutor'
+      : userRole === 'parent'
+      ? '/dashboard/parent'
+      : '/dashboard/student';
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -139,15 +191,35 @@ export default function TutorsDirectory() {
             </Link>
 
             <div className="flex items-center gap-3 text-sm">
-              <Link href="/login" className="font-semibold text-slate-700 hover:text-slate-900 px-3 py-1.5">
-                Log in
-              </Link>
-              <Link
-                href="/register"
-                className="rounded-full bg-slate-900 text-white px-4 py-2 font-semibold hover:bg-emerald-800 transition"
-              >
-                Get Started
-              </Link>
+              {sessionUser ? (
+                <>
+                  <Link
+                    href={dashboardHref}
+                    className="rounded-full bg-slate-900 text-white px-4 py-2 font-semibold hover:bg-emerald-800 transition"
+                  >
+                    My Dashboard
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="font-semibold text-slate-700 hover:text-slate-900 px-3 py-1.5"
+                  >
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link href="/login" className="font-semibold text-slate-700 hover:text-slate-900 px-3 py-1.5">
+                    Log in
+                  </Link>
+                  <Link
+                    href="/register"
+                    className="rounded-full bg-slate-900 text-white px-4 py-2 font-semibold hover:bg-emerald-800 transition"
+                  >
+                    Get Started
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </header>
@@ -267,7 +339,7 @@ export default function TutorsDirectory() {
                       <div className="text-right shrink-0">
                         <div className="text-sm font-extrabold text-slate-900">
                           {tutor.hourly_rate_ghs != null
-                            ? `GHS ${Number(tutor.hourly_rate_ghs).toFixed(0)}/hr`
+                            ? `GHS ${Number(tutor.hourly_rate_ghs).toFixed(0)}/month`
                             : 'Rate on request'}
                         </div>
                         <div className="text-xs text-amber-600 font-medium">
