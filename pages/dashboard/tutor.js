@@ -79,7 +79,10 @@ function TutorWorkspace({ user, profile }) {
       years_experience: Number(tutorProfile.years_experience) || 0,
       subjects,
       levels,
-      hourly_rate_ghs: tutorProfile.hourly_rate_ghs === '' ? null : Number(tutorProfile.hourly_rate_ghs),
+      hourly_rate_ghs:
+        tutorProfile.hourly_rate_ghs === ''
+          ? null
+          : Number(tutorProfile.hourly_rate_ghs),
       mode: tutorProfile.mode,
       availability_notes: tutorProfile.availability_notes.trim(),
       is_published: tutorProfile.is_published,
@@ -139,7 +142,10 @@ function TutorWorkspace({ user, profile }) {
               <div>
                 <h1 className="text-xl font-bold">Tutor Profile</h1>
                 <p className="text-sm text-slate-500">
-                  {profile.full_name} • Status: <span className="capitalize font-medium">{tutorProfile.verification_status}</span>
+                  {profile.full_name} • Status:{' '}
+                  <span className="capitalize font-medium">
+                    {tutorProfile.verification_status}
+                  </span>
                 </p>
               </div>
               <label className="inline-flex items-center gap-2 text-sm font-medium">
@@ -147,7 +153,10 @@ function TutorWorkspace({ user, profile }) {
                   type="checkbox"
                   checked={tutorProfile.is_published}
                   onChange={(e) =>
-                    setTutorProfile((p) => ({ ...p, is_published: e.target.checked }))
+                    setTutorProfile((p) => ({
+                      ...p,
+                      is_published: e.target.checked,
+                    }))
                   }
                 />
                 Published
@@ -165,57 +174,96 @@ function TutorWorkspace({ user, profile }) {
                 type="text"
                 placeholder="Headline (e.g. WASSCE Core Maths & Physics Specialist)"
                 value={tutorProfile.headline}
-                onChange={(e) => setTutorProfile((p) => ({ ...p, headline: e.target.value }))}
+                onChange={(e) =>
+                  setTutorProfile((p) => ({ ...p, headline: e.target.value }))
+                }
                 className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
               />
               <textarea
                 rows={3}
                 placeholder="Short bio & teaching approach..."
                 value={tutorProfile.bio}
-                onChange={(e) => setTutorProfile((p) => ({ ...p, bio: e.target.value }))}
+                onChange={(e) =>
+                  setTutorProfile((p) => ({ ...p, bio: e.target.value }))
+                }
                 className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
               />
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <input
-                  type="number"
-                  placeholder="Rate (GHS / hr)"
-                  value={tutorProfile.hourly_rate_ghs}
-                  onChange={(e) =>
-                    setTutorProfile((p) => ({ ...p, hourly_rate_ghs: e.target.value }))
-                  }
-                  className="border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-                />
-                <input
-                  type="number"
-                  placeholder="Years exp."
-                  value={tutorProfile.years_experience}
-                  onChange={(e) =>
-                    setTutorProfile((p) => ({ ...p, years_experience: e.target.value }))
-                  }
-                  className="border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-                />
-                <select
-                  value={tutorProfile.mode}
-                  onChange={(e) => setTutorProfile((p) => ({ ...p, mode: e.target.value }))}
-                  className="border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white"
-                >
-                  <option value="both">In-person &amp; Online</option>
-                  <option value="in-person">In-person only</option>
-                  <option value="online">Online only</option>
-                </select>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Monthly Rate (GHS)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="e.g. 1200"
+                    value={tutorProfile.hourly_rate_ghs}
+                    onChange={(e) =>
+                      setTutorProfile((p) => ({
+                        ...p,
+                        hourly_rate_ghs: e.target.value,
+                      }))
+                    }
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Years of Experience
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="e.g. 3"
+                    value={tutorProfile.years_experience}
+                    onChange={(e) =>
+                      setTutorProfile((p) => ({
+                        ...p,
+                        years_experience: e.target.value,
+                      }))
+                    }
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Teaching Mode
+                  </label>
+                  <select
+                    value={tutorProfile.mode}
+                    onChange={(e) =>
+                      setTutorProfile((p) => ({ ...p, mode: e.target.value }))
+                    }
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white"
+                  >
+                    <option value="both">In-person &amp; Online</option>
+                    <option value="in-person">In-person only</option>
+                    <option value="online">Online only</option>
+                  </select>
+                </div>
               </div>
               <input
                 type="text"
                 placeholder="Subjects (comma-separated: Core Maths, Physics, ICT)"
                 value={tutorProfile.subjects_text}
-                onChange={(e) => setTutorProfile((p) => ({ ...p, subjects_text: e.target.value }))}
+                onChange={(e) =>
+                  setTutorProfile((p) => ({
+                    ...p,
+                    subjects_text: e.target.value,
+                  }))
+                }
                 className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
               />
               <input
                 type="text"
                 placeholder="Levels (comma-separated: JHS, SHS, IGCSE)"
                 value={tutorProfile.levels_text}
-                onChange={(e) => setTutorProfile((p) => ({ ...p, levels_text: e.target.value }))}
+                onChange={(e) =>
+                  setTutorProfile((p) => ({
+                    ...p,
+                    levels_text: e.target.value,
+                  }))
+                }
                 className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
               />
               <input
@@ -223,7 +271,10 @@ function TutorWorkspace({ user, profile }) {
                 placeholder="Availability (e.g. Weekdays 4pm–7pm, Saturdays)"
                 value={tutorProfile.availability_notes}
                 onChange={(e) =>
-                  setTutorProfile((p) => ({ ...p, availability_notes: e.target.value }))
+                  setTutorProfile((p) => ({
+                    ...p,
+                    availability_notes: e.target.value,
+                  }))
                 }
                 className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
               />
@@ -238,21 +289,32 @@ function TutorWorkspace({ user, profile }) {
           </section>
 
           <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6">
-            <h2 className="text-lg font-bold mb-4">Incoming Requests ({bookings.length})</h2>
+            <h2 className="text-lg font-bold mb-4">
+              Incoming Requests ({bookings.length})
+            </h2>
             {bookings.length === 0 ? (
               <p className="text-sm text-slate-500">No lesson requests yet.</p>
             ) : (
               <div className="space-y-3">
                 {bookings.map((b) => (
-                  <div key={b.id} className="border border-slate-200 rounded-xl p-4">
+                  <div
+                    key={b.id}
+                    className="border border-slate-200 rounded-xl p-4"
+                  >
                     <div className="flex items-center justify-between text-sm font-semibold">
-                      <span>{b.subject} • {b.student_level}</span>
-                      <span className="capitalize text-emerald-700">{b.status}</span>
+                      <span>
+                        {b.subject} • {b.student_level}
+                      </span>
+                      <span className="capitalize text-emerald-700">
+                        {b.status}
+                      </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
                       Mode: {b.preferred_mode} • {b.sessions_per_week}x/week
                     </p>
-                    {b.message && <p className="text-xs text-slate-700 mt-2">{b.message}</p>}
+                    {b.message && (
+                      <p className="text-xs text-slate-700 mt-2">{b.message}</p>
+                    )}
                     <div className="flex gap-2 mt-3">
                       {b.status === 'pending' && (
                         <>
@@ -272,7 +334,9 @@ function TutorWorkspace({ user, profile }) {
                       )}
                       {b.status === 'accepted' && (
                         <button
-                          onClick={() => updateBookingStatus(b.id, 'completed')}
+                          onClick={() =>
+                            updateBookingStatus(b.id, 'completed')
+                          }
                           className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-lg"
                         >
                           Mark Completed
