@@ -137,6 +137,55 @@ function TutorWorkspace({ user, profile }) {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [tutorProfile, setTutorProfile] = useState({
     headline: '',
+    bio: '',
+    years_experience: 0,
+    subjects: [],
+    levels: [],
+    hourly_rate_ghs: '',
+    mode: 'both',
+    availability_notes: '',
+    is_published: false,
+    verification_status: 'unverified',
+  });
+  const [bookings, setBookings] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    async function loadData() {
+      const { data: tp } = await supabase
+        .from('tutor_profiles')
+        .select('*')
+        .eq('id', user.id)
+        .single();
+
+      if (tp) {
+        setTutorProfile({
+          headline: tp.headline || '',
+          bio: tp.bio || '',
+          years_experience: tp.years_experience || 0,
+          subjects: Array.isArray(tp.subjects) ? tp.subjects : [],
+          levels: Array.isArray(tp.levels) ? tp.levels : [],
+          hourly_rate_ghs: tp.hourly_rate_ghs ?? '',
+          mode: tp.mode || 'both',
+          availability_notes: tp.availability_notes || '',
+          is_published: Boolean(tp.is_published),
+          verification_status: tp.verification_status || 'unverified',
+        });
+      }
+
+      const { data: reqs } = await supabase
+        .from('booking_requests')
+        .select('*')
+        .eq('tutor_id', user.id)
+        .order('created_at', { ascending: false });
+
+      setBookings(reqs || []);
+    }
+
+    loadData();
+  }, [user.id]);
+
   const handleAvatarUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
