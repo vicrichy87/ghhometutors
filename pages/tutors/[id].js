@@ -1,399 +1,426 @@
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
-import { useRouter } from 'next/router';
+import Script from 'next/script';
 import { supabase } from '../../lib/supabaseClient';
+
+const UNLOCK_FEE_GHS = 50;
 
 export default function TutorDetailPage() {
   const router = useRouter();
   const { id } = router.query;
 
   const [tutor, setTutor] = useState(null);
-  const [reviews, setReviews] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [sessionUser, setSessionUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
-  const [managedStudents, setManagedStudents] = useState([]);
-  const [loading, setLoading] = useState(true);
 
-  const [subject, setSubject] = useState('');
-  const [studentLevel, setStudentLevel] = useState('JHS');
-  const [preferredMode, setPreferredMode] = useState('in-person');
-  const [sessionsPerWeek, setSessionsPerWeek] = useState(2);
-  const [preferredSchedule, setPreferredSchedule] = useState('');
-  const [managedStudentId, setManagedStudentId] = useState('');
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [contact, setContact] = useState({ phone: '', email: '' });
+  const [paying, setPaying] = useState(false);
+  const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState({ type: '', text: '' });
 
   useEffect(() => {
     if (!id) return;
-    let active = true;
 
-    async function loadPage() {
+    async function loadTutorAndAccess() {
       setLoading(true);
+      setError('');
 
-      const [{ data: tutorData }, { data: reviewData }, { data: sessionData }] =
-        await Promise.all([
-          supabase
-            .from('public_tutor_directory')
-            .select('*')
-            .eq('id', id)
-            .single(),
-          supabase
-            .from('reviews')
-            .select('id, rating, comment, created_at')
-            .eq('tutor_id', id)
-            .order('created_at', { ascending: false })
-            .limit(10),
-          supabase.auth.getSession(),
-        ]);
+      // 1. Load public tutor profile from directory view
+      const { data: tutorData, error: tutorError } = await supabase
+        .from('public_tutor_directory')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
 
-      if (!active) return;
-
-      setTutor(tutorData || null);
-      setReviews(reviewData || []);
-
-      if (tutorData?.subjects?.length) {
-        setSubject(tutorData.subjects[0]);
-      }
-      if (tutorData?.levels?.length) {
-        setStudentLevel(tutorData.levels[0]);
-      }
-      if (tutorData?.mode === 'online') {
-        setPreferredMode('online');
+      if (tutorError || !tutorData) {
+        setError('Tutor profile could not be found.');
+        setLoading(false);
+        return;
       }
 
+      setTutor(tutorData);
+
+      // 2. Check current user session
+      const { data: sessionData } = await supabase.auth.getSession();
       const user = sessionData?.session?.user || null;
       setSessionUser(user);
 
       if (user) {
-        const { data: profile } = await supabase
+        const { data: profileData } = await supabase
           .from('profiles')
-          .select('*')
+          .select('id, full_name, email, role')
           .eq('id', user.id)
-          .single();
+          .maybeSingle();
+        setUserProfile(profileData || null);
 
-        if (!active) return;
-        setUserProfile(profile || null);
+        // 3. Check if already unlocked (paid, owner, or admin)
+        const { data: contactRows } = await supabase.rpc(
+          'get_unlocked_tutor_contact',
+          { target_tutor_id: id }
+        );
 
-        if (profile?.role === 'parent') {
-          const { data: kids } = await supabase
-            .from('students_managed')
-            .select('*')
-            .eq('parent_id', user.id);
-          if (active) setManagedStudents(kids || []);
+        if (contactRows && contactRows.length > 0) {
+          setIsUnlocked(true);
+          setContact({
+            phone: contactRows[0].phone || 'Not provided',
+            email: contactRows[0].email || 'Not provided',
+          });
         }
       }
 
       setLoading(false);
     }
 
-    loadPage();
-    return () => {
-      active = false;
-    };
+    loadTutorAndAccess();
   }, [id]);
 
-  const handleRequestSubmit = async (e) => {
-    e.preventDefault();
-    setFeedback({ type: '', text: '' });
+  const handlePayToUnlock = () => {
+    setError('');
+    setMessage('');
 
     if (!sessionUser) {
-      router.push(`/login`);
+      router.push(`/login?next=${encodeURIComponent(router.asPath)}`);
       return;
     }
 
-    setSubmitting(true);
+    const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
+    if (!publicKey) {
+      setError(
+        'Paystack is not configured yet. Add NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY in Vercel environment variables.'
+      );
+      return;
+    }
 
-    const { error } = await supabase.from('booking_requests').insert({
-      requester_id: sessionUser.id,
-      tutor_id: tutor.id,
-      managed_student_id: managedStudentId || null,
-      subject: subject.trim(),
-      student_level: studentLevel.trim(),
-      preferred_mode: preferredMode,
-      sessions_per_week: Number(sessionsPerWeek) || 2,
-      proposed_rate_ghs: tutor.hourly_rate_ghs ?? null,
-      preferred_schedule: preferredSchedule.trim() || null,
-      message: message.trim() || null,
-      status: 'pending',
+    if (typeof window === 'undefined' || !window.PaystackPop) {
+      setError('Payment window is still loading. Please try again in a second.');
+      return;
+    }
+
+    setPaying(true);
+
+    const reference = `GHT-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+
+    const handler = window.PaystackPop.setup({
+      key: publicKey,
+      email: userProfile?.email || sessionUser.email,
+      amount: UNLOCK_FEE_GHS * 100, // Paystack expects amount in pesewas
+      currency: 'GHS',
+      ref: reference,
+      metadata: {
+        custom_fields: [
+          {
+            display_name: 'Tutor ID',
+            variable_name: 'tutor_id',
+            value: String(id),
+          },
+          {
+            display_name: 'Purpose',
+            variable_name: 'purpose',
+            value: 'Unlock Tutor Contact Details',
+          },
+        ],
+      },
+      callback: async (response) => {
+        try {
+          // Record the unlock in Supabase
+          const { error: insertError } = await supabase
+            .from('contact_unlocks')
+            .insert({
+              user_id: sessionUser.id,
+              tutor_id: id,
+              paystack_reference: response.reference,
+              amount_ghs: UNLOCK_FEE_GHS,
+            });
+
+          if (insertError && insertError.code !== '23505') {
+            throw insertError;
+          }
+
+          // Fetch the newly unlocked contact details
+          const { data: contactRows, error: rpcError } = await supabase.rpc(
+            'get_unlocked_tutor_contact',
+            { target_tutor_id: id }
+          );
+
+          if (rpcError) throw rpcError;
+
+          if (contactRows && contactRows.length > 0) {
+            setContact({
+              phone: contactRows[0].phone || 'Not provided',
+              email: contactRows[0].email || 'Not provided',
+            });
+            setIsUnlocked(true);
+            setMessage(
+              'Payment successful! You can now view this tutor’s phone number and email.'
+            );
+          }
+        } catch (err) {
+          setError(
+            err.message ||
+              'Payment received, but unlocking failed. Please contact support with ref: ' +
+                response.reference
+          );
+        } finally {
+          setPaying(false);
+        }
+      },
+      onClose: () => {
+        setPaying(false);
+      },
     });
 
-    setSubmitting(false);
-
-    if (error) {
-      setFeedback({ type: 'error', text: error.message });
-    } else {
-      setFeedback({
-        type: 'success',
-        text: 'Lesson request sent. Track its status inside your dashboard.',
-      });
-      setMessage('');
-    }
+    handler.openIframe();
   };
 
-  const dashboardHref =
-    userProfile?.role === 'tutor'
-      ? '/dashboard/tutor'
-      : userProfile?.role === 'parent'
-      ? '/dashboard/parent'
-      : '/dashboard/student';
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center p-4">
+        <p className="text-sm text-slate-600">Loading tutor profile...</p>
+      </div>
+    );
+  }
+
+  if (error && !tutor) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] flex flex-col items-center justify-center p-4 gap-4">
+        <p className="text-sm text-red-700 bg-red-50 border border-red-200 px-4 py-3 rounded-xl">
+          {error}
+        </p>
+        <Link
+          href="/tutors"
+          className="text-sm font-semibold text-emerald-700 hover:underline"
+        >
+          ← Back to Tutors Directory
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <>
       <Head>
-        <title>
-          {tutor ? `${tutor.full_name} | GH Home Tutors` : 'Tutor Profile | GH Home Tutors'}
-        </title>
+        <title>{tutor.full_name} | GH Home Tutors</title>
       </Head>
+
+      {/* Paystack Inline Checkout Script */}
+      <Script src="https://js.paystack.co/v1/inline.js" strategy="afterInteractive" />
 
       <div className="min-h-screen bg-[#FAF9F6] text-slate-900">
         <header className="bg-white border-b border-slate-200">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-            <Link href="/tutors" className="text-sm font-semibold text-slate-700 hover:text-slate-900">
-              &larr; Back to Tutors
+          <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
+            <Link href="/" className="font-bold text-slate-900">
+              GH Home <span className="text-emerald-700">Tutors</span>
             </Link>
-            <div className="flex items-center gap-3 text-sm">
-              {sessionUser ? (
-                <Link
-                  href={dashboardHref}
-                  className="rounded-lg bg-slate-900 text-white px-4 py-2 font-semibold"
-                >
-                  My Dashboard
-                </Link>
-              ) : (
-                <Link
-                  href="/register"
-                  className="rounded-lg bg-emerald-700 text-white px-4 py-2 font-semibold"
-                >
-                  Create Account to Book
-                </Link>
-              )}
-            </div>
+            <Link
+              href="/tutors"
+              className="text-sm font-medium text-slate-600 hover:text-slate-900"
+            >
+              ← Back to Directory
+            </Link>
           </div>
         </header>
 
-        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
-          {loading ? (
-            <div className="h-72 rounded-2xl bg-white border border-slate-200 animate-pulse" />
-          ) : !tutor ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center">
-              <h1 className="text-xl font-bold">Tutor not found</h1>
-              <p className="text-sm text-slate-500 mt-1">
-                This profile may be unpublished or no longer available.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              {/* Profile & Reviews */}
-              <section className="lg:col-span-7 space-y-6">
-                <div className="bg-white rounded-2xl border border-slate-200 p-7">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div>
-                      <div className="flex items-center gap-2.5">
-                        <h1 className="text-2xl font-extrabold text-slate-900">
-                          {tutor.full_name}
-                        </h1>
-                        {tutor.verification_status === 'verified' && (
-                          <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold">
-                            Verified
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm text-slate-500 mt-1">
-                        {tutor.location || 'Ghana'} • {tutor.years_experience} years experience •{' '}
-                        <span className="capitalize">{tutor.mode}</span>
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-xl font-extrabold text-emerald-800">
-                        {tutor.hourly_rate_ghs != null
-                          ? `GHS ${Number(tutor.hourly_rate_ghs).toFixed(0)}/hr`
-                          : 'Rate on request'}
-                      </div>
-                      <div className="text-xs text-amber-600 font-semibold">
-                        ★ {Number(tutor.rating_avg || 0).toFixed(1)} ({tutor.review_count || 0} reviews)
-                      </div>
-                    </div>
-                  </div>
-
-                  {tutor.headline && (
-                    <h2 className="mt-5 text-base font-bold text-slate-800">
-                      {tutor.headline}
-                    </h2>
-                  )}
-                  <p className="mt-2 text-sm text-slate-600 leading-relaxed whitespace-pre-line">
-                    {tutor.bio || 'No bio provided yet.'}
-                  </p>
-
-                  <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                    <div>
-                      <h3 className="font-semibold text-slate-900 mb-2">Subjects</h3>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(tutor.subjects || []).map((s) => (
-                          <span key={s} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium">
-                            {s}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-slate-900 mb-2">Levels</h3>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(tutor.levels || []).map((l) => (
-                          <span key={l} className="rounded-lg bg-emerald-50 text-emerald-800 px-2.5 py-1 text-xs font-medium">
-                            {l}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {tutor.availability_notes && (
-                    <div className="mt-6 pt-4 border-t border-slate-100 text-sm text-slate-600">
-                      <span className="font-semibold text-slate-900">Availability: </span>
-                      {tutor.availability_notes}
-                    </div>
-                  )}
-                </div>
-
-                {/* Reviews */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-7">
-                  <h2 className="text-lg font-bold text-slate-900 mb-4">
-                    Recent Reviews ({reviews.length})
-                  </h2>
-                  {reviews.length === 0 ? (
-                    <p className="text-sm text-slate-500">No reviews yet.</p>
-                  ) : (
-                    <div className="space-y-4">
-                      {reviews.map((rev) => (
-                        <div key={rev.id} className="border-b border-slate-100 pb-4 last:border-b-0 last:pb-0">
-                          <div className="text-sm font-semibold text-amber-600">
-                            {'★'.repeat(rev.rating)}
-                            <span className="text-slate-300">{'★'.repeat(5 - rev.rating)}</span>
-                          </div>
-                          {rev.comment && (
-                            <p className="text-sm text-slate-700 mt-1">{rev.comment}</p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              {/* Booking Request Card */}
-              <aside className="lg:col-span-5">
-                <div className="bg-white rounded-2xl border border-slate-200 p-7 sticky top-24 shadow-sm">
-                  <h2 className="text-xl font-bold text-slate-900">Request Lessons</h2>
-                  <p className="text-sm text-slate-500 mt-1 mb-5">
-                    Send a booking request directly to {tutor.full_name}.
-                  </p>
-
-                  {feedback.text && (
-                    <div
-                      className={`mb-4 p-3.5 rounded-xl text-sm border ${
-                        feedback.type === 'error'
-                          ? 'bg-red-50 border-red-200 text-red-700'
-                          : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      }`}
-                    >
-                      {feedback.text}
-                    </div>
-                  )}
-
-                  <form onSubmit={handleRequestSubmit} className="space-y-3.5">
-                    {userProfile?.role === 'parent' && managedStudents.length > 0 && (
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Learner (optional)
-                        </label>
-                        <select
-                          value={managedStudentId}
-                          onChange={(e) => setManagedStudentId(e.target.value)}
-                          className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white"
-                        >
-                          <option value="">General household request</option>
-                          {managedStudents.map((kid) => (
-                            <option key={kid.id} value={kid.id}>
-                              {kid.full_name} ({kid.school_level})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    <input
-                      type="text"
-                      required
-                      value={subject}
-                      onChange={(e) => setSubject(e.target.value)}
-                      placeholder="Subject (e.g. Core Maths)"
-                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-                    />
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <input
-                        type="text"
-                        required
-                        value={studentLevel}
-                        onChange={(e) => setStudentLevel(e.target.value)}
-                        placeholder="Level (e.g. JHS 2, SHS)"
-                        className="border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        max={14}
-                        required
-                        value={sessionsPerWeek}
-                        onChange={(e) => setSessionsPerWeek(e.target.value)}
-                        placeholder="Sessions / week"
-                        className="border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-                      />
-                    </div>
-
-                    <select
-                      value={preferredMode}
-                      onChange={(e) => setPreferredMode(e.target.value)}
-                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white"
-                    >
-                      <option value="in-person">In-person / Home</option>
-                      <option value="online">Online</option>
-                    </select>
-
-                    <input
-                      type="text"
-                      value={preferredSchedule}
-                      onChange={(e) => setPreferredSchedule(e.target.value)}
-                      placeholder="Preferred days/times (e.g. Tue & Thu 4pm)"
-                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-                    />
-
-                    <textarea
-                      rows={3}
-                      value={message}
-                      onChange={(e) => setMessage(e.target.value)}
-                      placeholder="Share syllabus goals, exam dates, or neighborhood notes..."
-                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-                    />
-
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className="w-full rounded-xl bg-emerald-700 text-white py-3 text-sm font-semibold hover:bg-emerald-800 transition disabled:opacity-50"
-                    >
-                      {sessionUser
-                        ? submitting
-                          ? 'Sending request...'
-                          : 'Send Lesson Request'
-                        : 'Log in to Send Request'}
-                    </button>
-                  </form>
-                </div>
-              </aside>
+        <main className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+          {message && (
+            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">
+              {message}
             </div>
           )}
+          {error && (
+            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+              {error}
+            </div>
+          )}
+
+          <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+              {tutor.avatar_url ? (
+                <img
+                  src={tutor.avatar_url}
+                  alt={tutor.full_name}
+                  className="h-20 w-20 rounded-full object-cover border border-slate-300 shrink-0"
+                />
+              ) : (
+                <div className="h-20 w-20 rounded-full bg-emerald-100 text-emerald-800 font-bold text-2xl flex items-center justify-center border border-emerald-200 shrink-0">
+                  {(tutor.full_name || 'T').charAt(0).toUpperCase()}
+                </div>
+              )}
+
+              <div className="flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-2xl font-bold text-slate-900">
+                    {tutor.full_name}
+                  </h1>
+                  {tutor.verification_status === 'verified' && (
+                    <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
+                      Verified
+                    </span>
+                  )}
+                </div>
+                {tutor.headline && (
+                  <p className="text-sm font-medium text-emerald-800 mt-1">
+                    {tutor.headline}
+                  </p>
+                )}
+                <p className="text-xs text-slate-500 mt-1">
+                  {tutor.location || 'Ghana'} • {tutor.years_experience || 0}{' '}
+                  yrs exp. •{' '}
+                  <span className="capitalize">
+                    {tutor.mode || 'In-person & Online'}
+                  </span>
+                </p>
+              </div>
+
+              <div className="text-left sm:text-right">
+                <p className="text-xs text-slate-500">Monthly Rate</p>
+                <p className="text-2xl font-bold text-slate-900">
+                  {tutor.hourly_rate_ghs
+                    ? `GH₵${Number(tutor.hourly_rate_ghs).toLocaleString()}`
+                    : 'Negotiable'}
+                </p>
+                {tutor.hourly_rate_ghs && (
+                  <p className="text-xs text-slate-500">per month</p>
+                )}
+              </div>
+            </div>
+
+            {tutor.bio && (
+              <div className="mt-6 pt-6 border-t border-slate-100">
+                <h2 className="text-sm font-bold text-slate-900 mb-2">About</h2>
+                <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                  {tutor.bio}
+                </p>
+              </div>
+            )}
+
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4 pt-6 border-t border-slate-100">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                  Subjects
+                </h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {(tutor.subjects || []).map((s) => (
+                    <span
+                      key={s}
+                      className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full font-medium"
+                    >
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                  Levels
+                </h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {(tutor.levels || []).map((l) => (
+                    <span
+                      key={l}
+                      className="text-xs bg-slate-100 text-slate-800 px-2.5 py-1 rounded-full font-medium"
+                    >
+                      {l}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {tutor.availability_notes && (
+              <div className="mt-6 pt-6 border-t border-slate-100">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Availability
+                </h3>
+                <p className="text-sm text-slate-700">{tutor.availability_notes}</p>
+              </div>
+            )}
+          </section>
+
+          {/* Contact Details + Paystack Paywall Card */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
+            <h2 className="text-lg font-bold text-slate-900 mb-1">
+              Tutor Contact Details
+            </h2>
+            <p className="text-xs text-slate-500 mb-5">
+              {isUnlocked
+                ? 'Unlocked! You can reach out to this tutor directly.'
+                : `Pay a one-time fee of GH₵${UNLOCK_FEE_GHS} to unlock this tutor’s phone number and email address.`}
+            </p>
+
+            {isUnlocked ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <p className="text-xs font-semibold text-emerald-800">
+                    Phone / WhatsApp
+                  </p>
+                  <p className="text-base font-bold text-slate-900 mt-1">
+                    {contact.phone}
+                  </p>
+                </div>
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <p className="text-xs font-semibold text-emerald-800">
+                    Email Address
+                  </p>
+                  <p className="text-base font-bold text-slate-900 mt-1 break-all">
+                    {contact.email}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="relative rounded-2xl border border-slate-200 bg-slate-50 p-6 overflow-hidden">
+                {/* Blurred placeholder contact details */}
+                <div
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-4 select-none pointer-events-none blur-sm opacity-70"
+                  aria-hidden="true"
+                >
+                  <div className="p-4 rounded-xl bg-white border border-slate-200">
+                    <p className="text-xs font-semibold text-slate-500">
+                      Phone / WhatsApp
+                    </p>
+                    <p className="text-base font-bold text-slate-900 mt-1">
+                      +233 24 000 0000
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-xl bg-white border border-slate-200">
+                    <p className="text-xs font-semibold text-slate-500">
+                      Email Address
+                    </p>
+                    <p className="text-base font-bold text-slate-900 mt-1">
+                      tutor@example.com
+                    </p>
+                  </div>
+                </div>
+
+                {/* Paywall Overlay */}
+                <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-5 border-t border-slate-200">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">
+                      Contact Locked • GH₵{UNLOCK_FEE_GHS}
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      Secure instant payment via Mobile Money or Card (Paystack).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handlePayToUnlock}
+                    disabled={paying}
+                    className="bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 transition disabled:opacity-50 shrink-0"
+                  >
+                    {paying
+                      ? 'Opening Paystack...'
+                      : sessionUser
+                      ? `Pay GH₵${UNLOCK_FEE_GHS} to Unlock`
+                      : `Log in & Pay GH₵${UNLOCK_FEE_GHS}`}
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
         </main>
       </div>
     </>
