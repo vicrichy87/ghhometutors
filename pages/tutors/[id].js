@@ -95,6 +95,12 @@ export default function TutorDetailPage() {
       return;
     }
 
+    const customerEmail = (userProfile?.email || sessionUser.email || '').trim();
+    if (!customerEmail) {
+      setError('A valid email address is required to process payment.');
+      return;
+    }
+
     if (typeof window === 'undefined' || !window.PaystackPop) {
       setError('Payment window is still loading. Please try again in a second.');
       return;
@@ -104,76 +110,81 @@ export default function TutorDetailPage() {
 
     const reference = `GHT-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
 
-    const handler = window.PaystackPop.setup({
-      key: publicKey,
-      email: userProfile?.email || sessionUser.email,
-      amount: UNLOCK_FEE_GHS * 100, // Paystack expects amount in pesewas
-      currency: 'GHS',
-      ref: reference,
-      metadata: {
-        custom_fields: [
-          {
-            display_name: 'Tutor ID',
-            variable_name: 'tutor_id',
-            value: String(id),
-          },
-          {
-            display_name: 'Purpose',
-            variable_name: 'purpose',
-            value: 'Unlock Tutor Contact Details',
-          },
-        ],
-      },
-      callback: async (response) => {
-        try {
-          // Record the unlock in Supabase
-          const { error: insertError } = await supabase
-            .from('contact_unlocks')
-            .insert({
-              user_id: sessionUser.id,
-              tutor_id: id,
-              paystack_reference: response.reference,
-              amount_ghs: UNLOCK_FEE_GHS,
-            });
+    try {
+      const handler = window.PaystackPop.setup({
+        key: publicKey,
+        email: customerEmail,
+        amount: UNLOCK_FEE_GHS * 100, // Paystack expects amount in pesewas
+        currency: 'GHS',
+        ref: reference,
+        metadata: {
+          custom_fields: [
+            {
+              display_name: 'Tutor ID',
+              variable_name: 'tutor_id',
+              value: String(id),
+            },
+            {
+              display_name: 'Purpose',
+              variable_name: 'purpose',
+              value: 'Unlock Tutor Contact Details',
+            },
+          ],
+        },
+        callback: async (response) => {
+          try {
+            // Record the unlock in Supabase
+            const { error: insertError } = await supabase
+              .from('contact_unlocks')
+              .insert({
+                user_id: sessionUser.id,
+                tutor_id: id,
+                paystack_reference: response.reference,
+                amount_ghs: UNLOCK_FEE_GHS,
+              });
 
-          if (insertError && insertError.code !== '23505') {
-            throw insertError;
-          }
+            if (insertError && insertError.code !== '23505') {
+              throw insertError;
+            }
 
-          // Fetch the newly unlocked contact details
-          const { data: contactRows, error: rpcError } = await supabase.rpc(
-            'get_unlocked_tutor_contact',
-            { target_tutor_id: id }
-          );
-
-          if (rpcError) throw rpcError;
-
-          if (contactRows && contactRows.length > 0) {
-            setContact({
-              phone: contactRows[0].phone || 'Not provided',
-              email: contactRows[0].email || 'Not provided',
-            });
-            setIsUnlocked(true);
-            setMessage(
-              'Payment successful! You can now view this tutor’s phone number and email.'
+            // Fetch the newly unlocked contact details
+            const { data: contactRows, error: rpcError } = await supabase.rpc(
+              'get_unlocked_tutor_contact',
+              { target_tutor_id: id }
             );
-          }
-        } catch (err) {
-          setError(
-            err.message ||
-              'Payment received, but unlocking failed. Please contact support with ref: ' +
-                response.reference
-          );
-        } finally {
-          setPaying(false);
-        }
-      },
-      onClose: () => {
-        setPaying(false);
-      },
-    });
 
-    handler.openIframe();
+            if (rpcError) throw rpcError;
+
+            if (contactRows && contactRows.length > 0) {
+              setContact({
+                phone: contactRows[0].phone || 'Not provided',
+                email: contactRows[0].email || 'Not provided',
+              });
+              setIsUnlocked(true);
+              setMessage(
+                'Payment successful! You can now view this tutor’s phone number and email.'
+              );
+            }
+          } catch (err) {
+            setError(
+              err.message ||
+                'Payment received, but unlocking failed. Please contact support with ref: ' +
+                  response.reference
+            );
+          } finally {
+            setPaying(false);
+          }
+        },
+        onClose: () => {
+          setPaying(false);
+        },
+      });
+
+      handler.openIframe();
+    } catch (err) {
+      setError(err.message || 'Could not open payment window. Please try again.');
+      setPaying(false);
+    }
   };
 
   if (loading) {
@@ -412,7 +423,7 @@ export default function TutorDetailPage() {
                     className="bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 transition disabled:opacity-50 shrink-0"
                   >
                     {paying
-                      ? 'Opening Paystack...'
+                      ? 'Processing...'
                       : sessionUser
                       ? `Pay GH₵${UNLOCK_FEE_GHS} to Unlock`
                       : `Log in & Pay GH₵${UNLOCK_FEE_GHS}`}
