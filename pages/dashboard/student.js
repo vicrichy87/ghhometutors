@@ -10,6 +10,14 @@ function StudentWorkspace({ user, profile }) {
   const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url || '');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [bookings, setBookings] = useState([]);
+  const [tutorsById, setTutorsById] = useState({});
+  const [reviewsByBooking, setReviewsByBooking] = useState({});
+  const [selectedBooking, setSelectedBooking] = useState(null);
+  const [rating, setRating] = useState(0);
+  const [feedback, setFeedback] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState('');
+  const [reviewError, setReviewError] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -21,60 +29,97 @@ function StudentWorkspace({ user, profile }) {
         .eq('requester_id', user.id)
         .order('created_at', { ascending: false });
 
-      setBookings(data || []);
+      const rows = data || [];
+      setBookings(rows);
+
+      // Load tutor details for all requested bookings
+      const tutorIds = [...new Set(rows.map((b) => b.tutor_id).filter(Boolean))];
+      if (tutorIds.length > 0) {
+        const { data: tutorRows } = await supabase
+          .from('public_tutor_directory')
+          .select('id, full_name, headline, location, avatar_url, subjects')
+          .in('id', tutorIds);
+
+        const tutorMap = {};
+        (tutorRows || []).forEach((t) => {
+          tutorMap[t.id] = t;
+        });
+        setTutorsById(tutorMap);
+      }
+
+      // Load any reviews this student has already submitted
+      const { data: reviewRows } = await supabase
+        .from('tutor_reviews')
+        .select('*')
+        .eq('student_id', user.id);
+
+      const reviewMap = {};
+      (reviewRows || []).forEach((r) => {
+        reviewMap[r.booking_id] = r;
+      });
+      setReviewsByBooking(reviewMap);
     }
 
     loadBookings();
   }, [user.id]);
 
-  const handleAvatarUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const openTutorModal = (booking) => {
+    const existing = reviewsByBooking[booking.id];
+    setSelectedBooking(booking);
+    setRating(existing?.rating || 0);
+    setFeedback(existing?.feedback || '');
+    setReviewMessage('');
+    setReviewError('');
+  };
 
-    if (!file.type.startsWith('image/')) {
-      setError('Please choose a valid image file (JPG, PNG, or WebP).');
+  const closeTutorModal = () => {
+    setSelectedBooking(null);
+    setRating(0);
+    setFeedback('');
+    setReviewMessage('');
+    setReviewError('');
+  };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    if (!selectedBooking) return;
+
+    if (rating < 1 || rating > 5) {
+      setReviewError('Please select a star rating from 1 to 5.');
       return;
     }
 
-    if (file.size > 2 * 1024 * 1024) {
-      setError('Image must be 2 MB or smaller.');
-      return;
-    }
-
-    setUploadingAvatar(true);
-    setMessage('');
-    setError('');
+    setSubmittingReview(true);
+    setReviewMessage('');
+    setReviewError('');
 
     try {
-      const ext = file.name.split('.').pop();
-      const filePath = `${user.id}/avatar-${Date.now()}.${ext}`;
+      const payload = {
+        booking_id: selectedBooking.id,
+        student_id: user.id,
+        tutor_id: selectedBooking.tutor_id,
+        rating,
+        feedback: feedback.trim() || null,
+        updated_at: new Date().toISOString(),
+      };
 
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(filePath, file, { upsert: true });
+      const { data: saved, error: upsertError } = await supabase
+        .from('tutor_reviews')
+        .upsert(payload, { onConflict: 'booking_id' })
+        .select()
+        .single();
 
-      if (uploadError) throw uploadError;
+      if (upsertError) throw upsertError;
 
-      const { data: publicUrlData } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(filePath);
-
-      const newUrl = publicUrlData.publicUrl;
-
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({ avatar_url: newUrl })
-        .eq('id', user.id);
-
-      if (updateError) throw updateError;
-
-      setAvatarUrl(newUrl);
-      setMessage('Profile picture updated.');
+      setReviewsByBooking((prev) => ({
+        ...prev,
+        [selectedBooking.id]: saved,
+      }));
+      setReviewMessage('Thank you! Your rating and feedback have been saved.');
     } catch (err) {
-      setError(err.message || 'Could not upload profile picture.');
+      setReviewError(err.message || 'Could not save your review.');
     } finally {
-      setUploadingAvatar(false);
-      e.target.value = '';
+      setSubmittingReview(false);
     }
   };
 
@@ -231,31 +276,196 @@ function StudentWorkspace({ user, profile }) {
               </p>
             ) : (
               <div className="space-y-3">
-                {bookings.map((b) => (
-                  <div
-                    key={b.id}
-                    className="border border-slate-200 rounded-xl p-4"
-                  >
-                    <div className="flex items-center justify-between text-sm font-semibold">
-                      <span>
-                        {b.subject} • {b.student_level}
-                      </span>
-                      <span className="capitalize text-emerald-700">
-                        {b.status}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Mode: {b.preferred_mode} • {b.sessions_per_week}x/week
-                    </p>
-                    {b.message && (
-                      <p className="text-xs text-slate-700 mt-2">{b.message}</p>
-                    )}
-                  </div>
-                ))}
+                {bookings.map((b) => {
+                  const tutor = tutorsById[b.tutor_id];
+                  const existingReview = reviewsByBooking[b.id];
+                  return (
+                    <button
+                      type="button"
+                      key={b.id}
+                      onClick={() => openTutorModal(b)}
+                      className="w-full text-left border border-slate-200 rounded-xl p-4 hover:border-emerald-400 hover:bg-emerald-50/30 transition"
+                    >
+                      <div className="flex items-center justify-between text-sm font-semibold">
+                        <span>
+                          {b.subject} • {b.student_level}
+                        </span>
+                        <span className="capitalize text-emerald-700">
+                          {b.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1">
+                        Tutor:{' '}
+                        <span className="font-semibold text-slate-900">
+                          {tutor?.full_name || 'View Tutor'}
+                        </span>
+                        {existingReview && (
+                          <span className="ml-2 text-amber-500 font-semibold">
+                            {'★'.repeat(existingReview.rating)}
+                            {'☆'.repeat(5 - existingReview.rating)}
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Mode: {b.preferred_mode} • {b.sessions_per_week}x/week
+                      </p>
+                      {b.message && (
+                        <p className="text-xs text-slate-700 mt-2">{b.message}</p>
+                      )}
+                      <p className="text-[11px] font-semibold text-emerald-700 mt-2">
+                        {existingReview
+                          ? 'Click to view tutor or edit your rating →'
+                          : 'Click to view tutor & leave a rating →'}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </section>
         </main>
+
+        {/* Tutor Rating & Feedback Modal */}
+        {selectedBooking && (
+          <div
+            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+            onClick={closeTutorModal}
+          >
+            <div
+              className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {(() => {
+                const tutor = tutorsById[selectedBooking.tutor_id];
+                const tutorName = tutor?.full_name || 'Tutor';
+                return (
+                  <>
+                    <div className="flex items-start justify-between gap-3 mb-4">
+                      <div className="flex items-center gap-3">
+                        {tutor?.avatar_url ? (
+                          <img
+                            src={tutor.avatar_url}
+                            alt={tutorName}
+                            className="h-14 w-14 rounded-full object-cover border border-slate-300"
+                          />
+                        ) : (
+                          <div className="h-14 w-14 rounded-full bg-emerald-100 text-emerald-800 font-bold text-lg flex items-center justify-center border border-emerald-200">
+                            {tutorName.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div>
+                          <h3 className="text-lg font-bold text-slate-900">
+                            {tutorName}
+                          </h3>
+                          <p className="text-xs text-slate-500">
+                            {selectedBooking.subject} •{' '}
+                            {selectedBooking.student_level}
+                          </p>
+                          {tutor?.location && (
+                            <p className="text-xs text-slate-500">
+                              {tutor.location}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={closeTutorModal}
+                        className="text-slate-400 hover:text-slate-700 text-xl leading-none font-bold px-1"
+                        aria-label="Close"
+                      >
+                        ×
+                      </button>
+                    </div>
+
+                    {reviewMessage && (
+                      <div className="mb-3 p-3 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-medium">
+                        {reviewMessage}
+                      </div>
+                    )}
+                    {reviewError && (
+                      <div className="mb-3 p-3 rounded-xl bg-red-50 text-red-700 text-xs">
+                        {reviewError}
+                      </div>
+                    )}
+
+                    <form onSubmit={handleSubmitReview} className="space-y-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-2">
+                          Rate this Tutor
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => setRating(star)}
+                              className={`text-3xl leading-none transition ${
+                                star <= rating
+                                  ? 'text-amber-400 scale-105'
+                                  : 'text-slate-300 hover:text-amber-200'
+                              }`}
+                              aria-label={`Rate ${star} out of 5 stars`}
+                            >
+                              ★
+                            </button>
+                          ))}
+                          {rating > 0 && (
+                            <span className="ml-2 text-xs font-semibold text-slate-600">
+                              {rating} / 5
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Feedback about the Tutor
+                        </label>
+                        <textarea
+                          rows={3}
+                          placeholder="Share how the lessons went, teaching style, punctuality, etc..."
+                          value={feedback}
+                          onChange={(e) => setFeedback(e.target.value)}
+                          className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2">
+                        <Link
+                          href={`/tutors/${selectedBooking.tutor_id}`}
+                          className="text-xs font-semibold text-emerald-700 hover:underline"
+                        >
+                          View full profile
+                        </Link>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={closeTutorModal}
+                            className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Close
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={submittingReview}
+                            className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50"
+                          >
+                            {submittingReview
+                              ? 'Saving...'
+                              : reviewsByBooking[selectedBooking.id]
+                              ? 'Update Review'
+                              : 'Submit Review'}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
