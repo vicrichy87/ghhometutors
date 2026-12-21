@@ -11,6 +11,7 @@ function StudentWorkspace({ user, profile }) {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [bookings, setBookings] = useState([]);
   const [tutorsById, setTutorsById] = useState({});
+  const [tutorStatsById, setTutorStatsById] = useState({});
   const [reviewsByBooking, setReviewsByBooking] = useState({});
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [rating, setRating] = useState(0);
@@ -45,6 +46,22 @@ function StudentWorkspace({ user, profile }) {
           tutorMap[t.id] = t;
         });
         setTutorsById(tutorMap);
+
+        // Load all ratings for these tutors to compute average star rating
+        const { data: allTutorReviews } = await supabase
+          .from('tutor_reviews')
+          .select('tutor_id, rating')
+          .in('tutor_id', tutorIds);
+
+        const statsMap = {};
+        (allTutorReviews || []).forEach((r) => {
+          if (!statsMap[r.tutor_id]) {
+            statsMap[r.tutor_id] = { total: 0, count: 0 };
+          }
+          statsMap[r.tutor_id].total += Number(r.rating) || 0;
+          statsMap[r.tutor_id].count += 1;
+        });
+        setTutorStatsById(statsMap);
       }
 
       // Load any reviews this student has already submitted
@@ -115,6 +132,23 @@ function StudentWorkspace({ user, profile }) {
         ...prev,
         [selectedBooking.id]: saved,
       }));
+
+      // Immediately refresh average rating stats for this tutor
+      const { data: refreshedReviews } = await supabase
+        .from('tutor_reviews')
+        .select('rating')
+        .eq('tutor_id', selectedBooking.tutor_id);
+
+      const total = (refreshedReviews || []).reduce(
+        (sum, r) => sum + (Number(r.rating) || 0),
+        0
+      );
+      const count = (refreshedReviews || []).length;
+      setTutorStatsById((prev) => ({
+        ...prev,
+        [selectedBooking.tutor_id]: { total, count },
+      }));
+
       setReviewMessage('Thank you! Your rating and feedback have been saved.');
     } catch (err) {
       setReviewError(err.message || 'Could not save your review.');
@@ -389,6 +423,11 @@ function StudentWorkspace({ user, profile }) {
               {(() => {
                 const tutor = tutorsById[selectedBooking.tutor_id];
                 const tutorName = tutor?.full_name || 'Tutor';
+                const stats = tutorStatsById[selectedBooking.tutor_id];
+                const avgRating =
+                  stats && stats.count > 0
+                    ? (stats.total / stats.count).toFixed(1)
+                    : null;
                 return (
                   <>
                     <div className="flex items-start justify-between gap-3 mb-4">
@@ -408,6 +447,13 @@ function StudentWorkspace({ user, profile }) {
                           <h3 className="text-lg font-bold text-slate-900">
                             {tutorName}
                           </h3>
+                          <p className="text-xs font-semibold text-amber-600 mt-0.5">
+                            {avgRating
+                              ? `★ ${avgRating} / 5 (${stats.count} ${
+                                  stats.count === 1 ? 'review' : 'reviews'
+                                })`
+                              : 'No ratings yet'}
+                          </p>
                           <p className="text-xs text-slate-500">
                             {selectedBooking.subject} •{' '}
                             {selectedBooking.student_level}
