@@ -12,6 +12,7 @@ export default function TutorDetailPage() {
   const { id } = router.query;
 
   const [tutor, setTutor] = useState(null);
+  const [ratingStats, setRatingStats] = useState({ avg: null, count: 0 });
   const [loading, setLoading] = useState(true);
   const [sessionUser, setSessionUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
@@ -43,6 +44,25 @@ export default function TutorDetailPage() {
       }
 
       setTutor(tutorData);
+
+      // Load average star rating for this tutor
+      const { data: reviewRows } = await supabase
+        .from('tutor_reviews')
+        .select('rating')
+        .eq('tutor_id', id);
+
+      if (reviewRows && reviewRows.length > 0) {
+        const total = reviewRows.reduce(
+          (sum, r) => sum + (Number(r.rating) || 0),
+          0
+        );
+        setRatingStats({
+          avg: (total / reviewRows.length).toFixed(1),
+          count: reviewRows.length,
+        });
+      } else {
+        setRatingStats({ avg: null, count: 0 });
+      }
 
       // 2. Check current user session
       const { data: sessionData } = await supabase.auth.getSession();
@@ -281,6 +301,13 @@ export default function TutorDetailPage() {
                     {tutor.headline}
                   </p>
                 )}
+                <p className="text-xs font-semibold text-amber-600 mt-1">
+                  {ratingStats.avg
+                    ? `★ ${ratingStats.avg} / 5 (${ratingStats.count} ${
+                        ratingStats.count === 1 ? 'review' : 'reviews'
+                      })`
+                    : 'No ratings yet'}
+                </p>
                 <p className="text-xs text-slate-500 mt-1">
                   {tutor.location || 'Ghana'} • {tutor.years_experience || 0}{' '}
                   yrs exp. •{' '}
