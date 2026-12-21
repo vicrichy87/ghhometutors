@@ -123,6 +123,57 @@ function StudentWorkspace({ user, profile }) {
     }
   };
 
+  const handleAvatarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setError('Please choose a valid image file (JPG, PNG, or WebP).');
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Image must be 2 MB or smaller.');
+      return;
+    }
+
+    setUploadingAvatar(true);
+    setMessage('');
+    setError('');
+
+    try {
+      const ext = file.name.split('.').pop();
+      const filePath = `${user.id}/avatar-${Date.now()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(filePath, file, { upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data: publicUrlData } = supabase.storage
+        .from('avatars')
+        .getPublicUrl(filePath);
+
+      const newUrl = publicUrlData.publicUrl;
+
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: newUrl })
+        .eq('id', user.id);
+
+      if (updateError) throw updateError;
+
+      setAvatarUrl(newUrl);
+      setMessage('Profile picture updated.');
+    } catch (err) {
+      setError(err.message || 'Could not upload profile picture.');
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
+
   const handleRemoveAvatar = async () => {
     if (!avatarUrl) return;
     setUploadingAvatar(true);
