@@ -32,6 +32,7 @@ const GHANA_CITIES = [
 export default function TutorsDirectory() {
   const router = useRouter();
   const [tutors, setTutors] = useState([]);
+  const [ratingStatsById, setRatingStatsById] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [sessionUser, setSessionUser] = useState(null);
@@ -120,7 +121,29 @@ export default function TutorsDirectory() {
       if (fetchError) {
         setError(fetchError.message);
       } else {
-        setTutors(data || []);
+        const list = data || [];
+        setTutors(list);
+
+        // Fetch live ratings from tutor_reviews and compute average per tutor
+        const tutorIds = list.map((t) => t.id).filter(Boolean);
+        if (tutorIds.length > 0) {
+          const { data: reviewRows } = await supabase
+            .from('tutor_reviews')
+            .select('tutor_id, rating')
+            .in('tutor_id', tutorIds);
+
+          if (!active) return;
+
+          const statsMap = {};
+          (reviewRows || []).forEach((r) => {
+            if (!statsMap[r.tutor_id]) {
+              statsMap[r.tutor_id] = { total: 0, count: 0 };
+            }
+            statsMap[r.tutor_id].total += Number(r.rating) || 0;
+            statsMap[r.tutor_id].count += 1;
+          });
+          setRatingStatsById(statsMap);
+        }
       }
       setLoading(false);
     }
@@ -209,7 +232,10 @@ export default function TutorsDirectory() {
                 </>
               ) : (
                 <>
-                  <Link href="/login" className="font-semibold text-slate-700 hover:text-slate-900 px-3 py-1.5">
+                  <Link
+                    href="/login"
+                    className="font-semibold text-slate-700 hover:text-slate-900 px-3 py-1.5"
+                  >
                     Log in
                   </Link>
                   <Link
@@ -305,83 +331,95 @@ export default function TutorsDirectory() {
             </div>
           ) : filteredTutors.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
-              <h2 className="text-lg font-bold text-slate-900">No tutors match your filters</h2>
+              <h2 className="text-lg font-bold text-slate-900">
+                No tutors match your filters
+              </h2>
               <p className="text-sm text-slate-500 mt-1">
                 Try clearing your location or subject filter to see all published educators.
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredTutors.map((tutor) => (
-                <Link
-                  key={tutor.id}
-                  href={`/tutors/${tutor.id}`}
-                  className="group bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between hover:border-emerald-500 hover:shadow-lg transition-all"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h2 className="text-lg font-bold text-slate-900 group-hover:text-emerald-700 transition">
-                            {tutor.full_name}
-                          </h2>
-                          {tutor.verification_status === 'verified' && (
-                            <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold">
-                              Verified
-                            </span>
-                          )}
+              {filteredTutors.map((tutor) => {
+                const stats = ratingStatsById[tutor.id];
+                const avgRating =
+                  stats && stats.count > 0
+                    ? (stats.total / stats.count).toFixed(1)
+                    : null;
+
+                return (
+                  <Link
+                    key={tutor.id}
+                    href={`/tutors/${tutor.id}`}
+                    className="group bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between hover:border-emerald-500 hover:shadow-lg transition-all"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h2 className="text-lg font-bold text-slate-900 group-hover:text-emerald-700 transition">
+                              {tutor.full_name}
+                            </h2>
+                            {tutor.verification_status === 'verified' && (
+                              <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold">
+                                Verified
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {tutor.location || 'Ghana'} • {tutor.years_experience} yrs exp.
+                          </p>
                         </div>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          {tutor.location || 'Ghana'} • {tutor.years_experience} yrs exp.
+
+                        <div className="text-right shrink-0">
+                          <div className="text-sm font-extrabold text-slate-900">
+                            {tutor.hourly_rate_ghs != null
+                              ? `GHS ${Number(tutor.hourly_rate_ghs).toFixed(0)}/month`
+                              : 'Rate on request'}
+                          </div>
+                          <div className="text-xs text-amber-600 font-medium">
+                            {avgRating
+                              ? `★ ${avgRating} / 5 (${stats.count})`
+                              : 'No ratings yet'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {tutor.headline && (
+                        <p className="mt-4 text-sm font-semibold text-slate-800">
+                          {tutor.headline}
                         </p>
-                      </div>
+                      )}
 
-                      <div className="text-right shrink-0">
-                        <div className="text-sm font-extrabold text-slate-900">
-                          {tutor.hourly_rate_ghs != null
-                            ? `GHS ${Number(tutor.hourly_rate_ghs).toFixed(0)}/month`
-                            : 'Rate on request'}
-                        </div>
-                        <div className="text-xs text-amber-600 font-medium">
-                          ★ {Number(tutor.rating_avg || 0).toFixed(1)} ({tutor.review_count || 0})
-                        </div>
+                      {tutor.bio && (
+                        <p className="mt-1.5 text-sm text-slate-600 line-clamp-3">
+                          {tutor.bio}
+                        </p>
+                      )}
+
+                      <div className="mt-4 flex flex-wrap gap-1.5">
+                        {(tutor.subjects || []).slice(0, 4).map((subj) => (
+                          <span
+                            key={subj}
+                            className="rounded-lg bg-slate-100 text-slate-700 px-2.5 py-1 text-xs font-medium"
+                          >
+                            {subj}
+                          </span>
+                        ))}
                       </div>
                     </div>
 
-                    {tutor.headline && (
-                      <p className="mt-4 text-sm font-semibold text-slate-800">
-                        {tutor.headline}
-                      </p>
-                    )}
-
-                    {tutor.bio && (
-                      <p className="mt-1.5 text-sm text-slate-600 line-clamp-3">
-                        {tutor.bio}
-                      </p>
-                    )}
-
-                    <div className="mt-4 flex flex-wrap gap-1.5">
-                      {(tutor.subjects || []).slice(0, 4).map((subj) => (
-                        <span
-                          key={subj}
-                          className="rounded-lg bg-slate-100 text-slate-700 px-2.5 py-1 text-xs font-medium"
-                        >
-                          {subj}
-                        </span>
-                      ))}
+                    <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
+                      <span className="capitalize text-slate-500">
+                        {tutor.mode === 'both' ? 'In-person & Online' : tutor.mode}
+                      </span>
+                      <span className="text-emerald-700 group-hover:translate-x-0.5 transition-transform">
+                        View profile &amp; book &rarr;
+                      </span>
                     </div>
-                  </div>
-
-                  <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
-                    <span className="capitalize text-slate-500">
-                      {tutor.mode === 'both' ? 'In-person & Online' : tutor.mode}
-                    </span>
-                    <span className="text-emerald-700 group-hover:translate-x-0.5 transition-transform">
-                      View profile &amp; book &rarr;
-                    </span>
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </main>
