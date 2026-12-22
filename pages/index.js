@@ -118,16 +118,16 @@ export default function Home() {
               </Link>
             </nav>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
               <Link
                 href="/login"
-                className="hidden sm:inline-flex text-sm font-semibold text-slate-700 hover:text-slate-900 px-3 py-2 transition"
+                className="inline-flex text-sm font-semibold text-slate-700 hover:text-slate-900 px-2.5 sm:px-3 py-2 transition whitespace-nowrap"
               >
                 Log in
               </Link>
               <Link
                 href="/register"
-                className="inline-flex items-center justify-center rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800 hover:-translate-y-0.5 transition-all"
+                className="inline-flex items-center justify-center rounded-full bg-slate-900 px-3.5 sm:px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800 hover:-translate-y-0.5 transition-all whitespace-nowrap"
               >
                 Get Started
               </Link>
