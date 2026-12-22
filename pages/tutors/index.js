@@ -42,6 +42,8 @@ export default function TutorsDirectory() {
   const [locationFilter, setLocationFilter] = useState('');
   const [modeFilter, setModeFilter] = useState('all');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const TUTORS_PER_PAGE = 10;
 
   useEffect(() => {
     let active = true;
@@ -192,6 +194,23 @@ export default function TutorsDirectory() {
     });
   }, [tutors, subjectFilter, locationFilter, modeFilter, verifiedOnly]);
 
+  // Reset to page 1 whenever filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [subjectFilter, locationFilter, modeFilter, verifiedOnly]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTutors.length / TUTORS_PER_PAGE));
+  const startIndex = (currentPage - 1) * TUTORS_PER_PAGE;
+  const paginatedTutors = filteredTutors.slice(startIndex, startIndex + TUTORS_PER_PAGE);
+
+  const goToPage = (page) => {
+    const next = Math.min(Math.max(1, page), totalPages);
+    setCurrentPage(next);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   return (
     <>
       <Head>
@@ -231,26 +250,26 @@ export default function TutorsDirectory() {
                   </button>
                 </>
               ) : (
-                <>
-                  <Link
-                    href="/login"
-                    className="font-semibold text-slate-700 hover:text-slate-900 px-3 py-1.5"
-                  >
-                    Log in
-                  </Link>
-                  <Link
-                    href="/register"
-                    className="rounded-full bg-slate-900 text-white px-4 py-2 font-semibold hover:bg-emerald-800 transition"
-                  >
-                    Get Started
-                  </Link>
-                </>
-              )}
-            </div>
-          </div>
-        </header>
+            <>
+              <div className="mb-4 text-sm text-slate-600">
+                Showing{' '}
+                <span className="font-semibold text-slate-900">
+                  {startIndex + 1}–{Math.min(startIndex + TUTORS_PER_PAGE, filteredTutors.length)}
+                </span>{' '}
+                of{' '}
+                <span className="font-semibold text-slate-900">{filteredTutors.length}</span>{' '}
+                tutors
+              </div>
 
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {paginatedTutors.map((tutor) => {
+                  const stats = ratingStatsById[tutor.id];
+                  const avgRating =
+                    stats && stats.count > 0
+                      ? (stats.total / stats.count).toFixed(1)
+                      : null;
+
+                  return (
           <div className="mb-8">
             <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
               Find a Tutor in Ghana
@@ -418,9 +437,47 @@ export default function TutorsDirectory() {
                       </span>
                     </div>
                   </Link>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+
+              {totalPages > 1 && (
+                <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => goToPage(currentPage - 1)}
+                    disabled={currentPage === 1}
+                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    &larr; Previous
+                  </button>
+
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      onClick={() => goToPage(page)}
+                      className={`h-9 min-w-[2.25rem] rounded-xl px-3 text-sm font-semibold transition ${
+                        currentPage === page
+                          ? 'bg-emerald-700 text-white shadow-sm'
+                          : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {page}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => goToPage(currentPage + 1)}
+                    disabled={currentPage === totalPages}
+                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    Next &rarr;
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </main>
       </div>
