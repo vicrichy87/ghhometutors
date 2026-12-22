@@ -336,21 +336,6 @@ function AdminConsole({ user, profile }) {
               <p className="text-2xl font-extrabold text-slate-900 mt-1">{bookings.length}</p>
             </button>
           </div>
-            <div className="bg-white rounded-2xl border border-slate-200 p-5">
-              <p className="text-xs font-semibold text-slate-500 uppercase">Total Tutors</p>
-              <p className="text-2xl font-extrabold text-slate-900 mt-1">{tutors.length}</p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200 p-5">
-              <p className="text-xs font-semibold text-slate-500 uppercase">Verified Tutors</p>
-              <p className="text-2xl font-extrabold text-emerald-700 mt-1">
-                {tutors.filter((t) => t.verification_status === 'verified').length}
-              </p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200 p-5">
-              <p className="text-xs font-semibold text-slate-500 uppercase">Lesson Requests</p>
-              <p className="text-2xl font-extrabold text-slate-900 mt-1">{bookings.length}</p>
-            </div>
-          </div>
 
           {message && (
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
