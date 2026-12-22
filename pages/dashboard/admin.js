@@ -5,160 +5,224 @@ import { useRouter } from 'next/router';
 import ProtectedRoute from '../../components/ProtectedRoute';
 import { supabase } from '../../lib/supabaseClient';
 
-function AdminWorkspace({ profile }) {
-  const router = useRouter();
-  const [activeTab, setActiveTab] = useState('tutors');
-  const [verificationFilter, setVerificationFilter] = useState('all');
+const ITEMS_PER_PAGE = 10;
 
-  const [profiles, setProfiles] = useState([]);
+function Pagination({ currentPage, totalItems, perPage, onPageChange }) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
+  if (totalPages <= 1) return null;
+
+  const start = (currentPage - 1) * perPage + 1;
+  const end = Math.min(currentPage * perPage, totalItems);
+
+  return (
+    <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <p className="text-xs text-slate-500">
+        Showing <span className="font-semibold text-slate-900">{start}–{end}</span> of{' '}
+        <span className="font-semibold text-slate-900">{totalItems}</span>
+      </p>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onPageChange(currentPage - 1)}
+          disabled={currentPage === 1}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+        >
+          &larr; Prev
+        </button>
+
+        {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+          <button
+            key={page}
+            type="button"
+            onClick={() => onPageChange(page)}
+            className={`h-7 min-w-[1.75rem] rounded-lg px-2 text-xs font-semibold transition ${
+              currentPage === page
+                ? 'bg-emerald-700 text-white shadow-sm'
+                : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {page}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onClick={() => onPageChange(currentPage + 1)}
+          disabled={currentPage === totalPages}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+        >
+          Next &rarr;
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AdminConsole({ user, profile }) {
+  const router = useRouter();
+  const [users, setUsers] = useState([]);
   const [tutors, setTutors] = useState([]);
   const [bookings, setBookings] = useState([]);
-  const [payments, setPayments] = useState([]);
-
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState('');
-  const [banner, setBanner] = useState({ type: '', text: '' });
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
 
-  async function loadAdminData() {
-    setLoading(true);
-    setBanner({ type: '', text: '' });
+  // Filters & pagination state
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState('all');
+  const [usersPage, setUsersPage] = useState(1);
 
-    const [profilesRes, tutorsRes, bookingsRes, paymentsRes] = await Promise.all([
-      supabase
-        .from('profiles')
-        .select('id, full_name, email, phone, role, location, is_active, created_at')
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('tutor_profiles')
-        .select(
-          'id, headline, hourly_rate_ghs, mode, verification_status, is_published, id_document_url, rating_avg, review_count, updated_at'
-        )
-        .order('updated_at', { ascending: false }),
-      supabase
-        .from('booking_requests')
-        .select(
-          'id, requester_id, tutor_id, subject, student_level, preferred_mode, sessions_per_week, proposed_rate_ghs, status, created_at'
-        )
-        .order('created_at', { ascending: false })
-        .limit(100),
-      supabase
-        .from('payments')
-        .select('id, user_id, booking_id, purpose, reference, amount_ghs, currency, status, created_at')
-        .order('created_at', { ascending: false })
-        .limit(100),
-    ]);
-
-    const firstError =
-      profilesRes.error || tutorsRes.error || bookingsRes.error || paymentsRes.error;
-
-    if (firstError) {
-      setBanner({ type: 'error', text: firstError.message });
-    }
-
-    setProfiles(profilesRes.data || []);
-    setTutors(tutorsRes.data || []);
-    setBookings(bookingsRes.data || []);
-    setPayments(paymentsRes.data || []);
-    setLoading(false);
-  }
+  const [tutorSearch, setTutorSearch] = useState('');
+  const [tutorStatusFilter, setTutorStatusFilter] = useState('all');
+  const [tutorsPage, setTutorsPage] = useState(1);
 
   useEffect(() => {
+    async function loadAdminData() {
+      setLoading(true);
+      setError('');
+
+      try {
+        const [{ data: profileRows, error: pErr }, { data: tutorRows, error: tErr }, { data: bookingRows }] =
+          await Promise.all([
+            supabase
+              .from('profiles')
+              .select('*')
+              .order('created_at', { ascending: false }),
+            supabase
+              .from('tutor_profiles')
+              .select('*')
+              .order('updated_at', { ascending: false }),
+            supabase
+              .from('booking_requests')
+              .select('id, status')
+              .order('created_at', { ascending: false }),
+          ]);
+
+        if (pErr) throw pErr;
+        if (tErr) throw tErr;
+
+        const profileList = profileRows || [];
+        const profileMap = {};
+        profileList.forEach((p) => {
+          profileMap[p.id] = p;
+        });
+
+        const enrichedTutors = (tutorRows || []).map((t) => ({
+          ...t,
+          profile: profileMap[t.id] || null,
+        }));
+
+        setUsers(profileList);
+        setTutors(enrichedTutors);
+        setBookings(bookingRows || []);
+      } catch (err) {
+        setError(err.message || 'Could not load admin data.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
     loadAdminData();
   }, []);
 
-  const profileMap = useMemo(() => {
-    const map = new Map();
-    for (const p of profiles) map.set(p.id, p);
-    return map;
-  }, [profiles]);
+  // Reset pagination when filters change
+  useEffect(() => {
+    setUsersPage(1);
+  }, [userSearch, userRoleFilter]);
 
-  const stats = useMemo(() => {
-    const pendingVerifications = tutors.filter(
-      (t) => t.verification_status === 'pending'
-    ).length;
-    const publishedTutors = tutors.filter((t) => t.is_published).length;
-    const successfulGhs = payments
-      .filter((p) => p.status === 'success')
-      .reduce((sum, p) => sum + Number(p.amount_ghs || 0), 0);
+  useEffect(() => {
+    setTutorsPage(1);
+  }, [tutorSearch, tutorStatusFilter]);
 
-    return {
-      totalUsers: profiles.length,
-      pendingVerifications,
-      publishedTutors,
-      totalBookings: bookings.length,
-      successfulGhs,
-    };
-  }, [profiles, tutors, bookings, payments]);
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      if (userRoleFilter !== 'all' && u.role !== userRoleFilter) return false;
+      if (!q) return true;
+      return (
+        (u.full_name || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.phone || '').toLowerCase().includes(q) ||
+        (u.location || '').toLowerCase().includes(q)
+      );
+    });
+  }, [users, userSearch, userRoleFilter]);
 
   const filteredTutors = useMemo(() => {
-    if (verificationFilter === 'all') return tutors;
-    return tutors.filter((t) => t.verification_status === verificationFilter);
-  }, [tutors, verificationFilter]);
+    const q = tutorSearch.trim().toLowerCase();
+    return tutors.filter((t) => {
+      if (
+        tutorStatusFilter !== 'all' &&
+        (t.verification_status || 'unverified') !== tutorStatusFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      const name = t.profile?.full_name || '';
+      const email = t.profile?.email || '';
+      const headline = t.headline || '';
+      return (
+        name.toLowerCase().includes(q) ||
+        email.toLowerCase().includes(q) ||
+        headline.toLowerCase().includes(q)
+      );
+    });
+  }, [tutors, tutorSearch, tutorStatusFilter]);
 
-  const handleTutorUpdate = async (tutorId, patch) => {
-    setBusyId(tutorId);
-    setBanner({ type: '', text: '' });
+  const paginatedUsers = filteredUsers.slice(
+    (usersPage - 1) * ITEMS_PER_PAGE,
+    usersPage * ITEMS_PER_PAGE
+  );
 
-    const { error } = await supabase
+  const paginatedTutors = filteredTutors.slice(
+    (tutorsPage - 1) * ITEMS_PER_PAGE,
+    tutorsPage * ITEMS_PER_PAGE
+  );
+
+  const updateUserActive = async (targetUser) => {
+    setMessage('');
+    setError('');
+    const nextActive = !(targetUser.is_active !== false);
+
+    const { error: updateErr } = await supabase
+      .from('profiles')
+      .update({ is_active: nextActive })
+      .eq('id', targetUser.id);
+
+    if (updateErr) {
+      setError(updateErr.message);
+      return;
+    }
+
+    setUsers((prev) =>
+      prev.map((u) => (u.id === targetUser.id ? { ...u, is_active: nextActive } : u))
+    );
+    setMessage(
+      `${targetUser.full_name || targetUser.email} is now ${
+        nextActive ? 'active' : 'suspended'
+      }.`
+    );
+  };
+
+  const updateTutorVerification = async (tutorId, verification_status) => {
+    setMessage('');
+    setError('');
+
+    const { error: updateErr } = await supabase
       .from('tutor_profiles')
-      .update(patch)
+      .update({ verification_status })
       .eq('id', tutorId);
 
-    setBusyId('');
-    if (error) {
-      setBanner({ type: 'error', text: error.message });
+    if (updateErr) {
+      setError(updateErr.message);
       return;
     }
 
     setTutors((prev) =>
-      prev.map((t) => (t.id === tutorId ? { ...t, ...patch } : t))
+      prev.map((t) => (t.id === tutorId ? { ...t, verification_status } : t))
     );
-    setBanner({ type: 'success', text: 'Tutor listing updated.' });
-  };
-
-  const handleUserToggleActive = async (userId, nextActive) => {
-    setBusyId(userId);
-    setBanner({ type: '', text: '' });
-
-    const { error } = await supabase
-      .from('profiles')
-      .update({ is_active: nextActive })
-      .eq('id', userId);
-
-    setBusyId('');
-    if (error) {
-      setBanner({ type: 'error', text: error.message });
-      return;
-    }
-
-    setProfiles((prev) =>
-      prev.map((p) => (p.id === userId ? { ...p, is_active: nextActive } : p))
-    );
-    setBanner({
-      type: 'success',
-      text: `Account ${nextActive ? 'reactivated' : 'suspended'}.`,
-    });
-  };
-
-  const handleBookingStatusChange = async (bookingId, status) => {
-    setBusyId(bookingId);
-    setBanner({ type: '', text: '' });
-
-    const { error } = await supabase
-      .from('booking_requests')
-      .update({ status })
-      .eq('id', bookingId);
-
-    setBusyId('');
-    if (error) {
-      setBanner({ type: 'error', text: error.message });
-      return;
-    }
-
-    setBookings((prev) =>
-      prev.map((b) => (b.id === bookingId ? { ...b, status } : b))
-    );
-    setBanner({ type: 'success', text: `Booking marked as ${status}.` });
+    setMessage(`Tutor verification updated to "${verification_status}".`);
   };
 
   const handleSignOut = async () => {
@@ -169,37 +233,29 @@ function AdminWorkspace({ profile }) {
   return (
     <>
       <Head>
-        <title>Admin Dashboard | GH Home Tutors</title>
+        <title>Admin Console | GH Home Tutors</title>
       </Head>
 
       <div className="min-h-screen bg-[#FAF9F6] text-slate-900">
-        {/* Header */}
-        <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Link href="/" className="font-bold text-slate-900">
-                GH Home <span className="text-emerald-700">Tutors</span>
-              </Link>
-              <span className="rounded-full bg-slate-900 text-white px-2.5 py-0.5 text-xs font-semibold">
+        <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <Link href="/" className="font-bold text-slate-900">
+              GH Home <span className="text-emerald-700">Tutors</span>{' '}
+              <span className="ml-1.5 text-xs font-semibold bg-slate-900 text-white px-2 py-0.5 rounded-full">
                 Admin
               </span>
-            </div>
-
-            <div className="flex items-center gap-3 text-sm">
+            </Link>
+            <div className="flex items-center gap-4 text-sm">
+              <span className="hidden sm:inline text-slate-500">
+                {profile?.full_name || user?.email}
+              </span>
               <Link href="/tutors" className="text-slate-600 hover:text-slate-900">
                 Directory
               </Link>
               <button
                 type="button"
-                onClick={loadAdminData}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50"
-              >
-                Refresh
-              </button>
-              <button
-                type="button"
                 onClick={handleSignOut}
-                className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-medium hover:bg-slate-800"
+                className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50"
               >
                 Sign out
               </button>
@@ -207,321 +263,290 @@ function AdminWorkspace({ profile }) {
           </div>
         </header>
 
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight">Operations Console</h1>
-            <p className="text-sm text-slate-500">
-              Signed in as {profile.full_name} ({profile.email})
-            </p>
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+          {/* Summary Stats */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-5">
+              <p className="text-xs font-semibold text-slate-500 uppercase">Total Users</p>
+              <p className="text-2xl font-extrabold text-slate-900 mt-1">{users.length}</p>
+            </div>
+            <div className="bg-white rounded-2xl border border-slate-200 p-5">
+              <p className="text-xs font-semibold text-slate-500 uppercase">Total Tutors</p>
+              <p className="text-2xl font-extrabold text-slate-900 mt-1">{tutors.length}</p>
+            </div>
+            <div className="bg-white rounded-2xl border border-slate-200 p-5">
+              <p className="text-xs font-semibold text-slate-500 uppercase">Verified Tutors</p>
+              <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+                {tutors.filter((t) => t.verification_status === 'verified').length}
+              </p>
+            </div>
+            <div className="bg-white rounded-2xl border border-slate-200 p-5">
+              <p className="text-xs font-semibold text-slate-500 uppercase">Lesson Requests</p>
+              <p className="text-2xl font-extrabold text-slate-900 mt-1">{bookings.length}</p>
+            </div>
           </div>
 
-          {banner.text && (
-            <div
-              className={`p-3.5 rounded-xl text-sm border ${
-                banner.type === 'error'
-                  ? 'bg-red-50 border-red-200 text-red-700'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              }`}
-            >
-              {banner.text}
+          {message && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
+              {message}
+            </div>
+          )}
+          {error && (
+            <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+              {error}
             </div>
           )}
 
-          {/* KPI Cards */}
-          <section className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <div className="bg-white rounded-2xl border border-slate-200 p-4">
-              <p className="text-xs font-medium text-slate-500">Total Users</p>
-              <p className="text-2xl font-extrabold mt-1">{stats.totalUsers}</p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200 p-4">
-              <p className="text-xs font-medium text-slate-500">Pending Verifications</p>
-              <p className="text-2xl font-extrabold text-amber-700 mt-1">
-                {stats.pendingVerifications}
-              </p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200 p-4">
-              <p className="text-xs font-medium text-slate-500">Published Tutors</p>
-              <p className="text-2xl font-extrabold text-emerald-700 mt-1">
-                {stats.publishedTutors}
-              </p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200 p-4">
-              <p className="text-xs font-medium text-slate-500">Bookings</p>
-              <p className="text-2xl font-extrabold mt-1">{stats.totalBookings}</p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 col-span-2 lg:col-span-1">
-              <p className="text-xs font-medium text-slate-500">Paid Volume</p>
-              <p className="text-2xl font-extrabold mt-1">
-                GHS {stats.successfulGhs.toFixed(0)}
-              </p>
-            </div>
-          </section>
-
-          {/* Navigation Tabs */}
-          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-            {[
-              { id: 'tutors', label: `Tutor Verification (${tutors.length})` },
-              { id: 'users', label: `Users (${profiles.length})` },
-              { id: 'bookings', label: `Bookings (${bookings.length})` },
-              { id: 'payments', label: `Payments (${payments.length})` },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${
-                  activeTab === tab.id
-                    ? 'bg-emerald-700 text-white'
-                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
           {loading ? (
-            <div className="h-64 rounded-2xl bg-white border border-slate-200 animate-pulse" />
-          ) : activeTab === 'tutors' ? (
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-bold">Tutor Verification &amp; Publishing</h2>
-                <select
-                  value={verificationFilter}
-                  onChange={(e) => setVerificationFilter(e.target.value)}
-                  className="border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
-                >
-                  <option value="all">All statuses</option>
-                  <option value="pending">Pending</option>
-                  <option value="unverified">Unverified</option>
-                  <option value="verified">Verified</option>
-                  <option value="rejected">Rejected</option>
-                </select>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                    <tr>
-                      <th className="py-3 pr-4">Tutor</th>
-                      <th className="py-3 pr-4">Rate</th>
-                      <th className="py-3 pr-4">ID Doc</th>
-                      <th className="py-3 pr-4">Verification</th>
-                      <th className="py-3 pr-4">Published</th>
-                      <th className="py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredTutors.map((t) => {
-                      const p = profileMap.get(t.id);
-                      const isBusy = busyId === t.id;
-                      return (
-                        <tr key={t.id}>
-                          <td className="py-3.5 pr-4">
-                            <div className="font-semibold text-slate-900">
-                              {p?.full_name || t.id}
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {p?.email} • {p?.location || 'No location'}
-                            </div>
-                          </td>
-                          <td className="py-3.5 pr-4 whitespace-nowrap">
-                            {t.hourly_rate_ghs != null
-                              ? `GHS ${Number(t.hourly_rate_ghs).toFixed(0)}/hr`
-                              : '—'}
-                          </td>
-                          <td className="py-3.5 pr-4 whitespace-nowrap">
-                            {t.id_document_url ? (
-                              <a
-                                href={t.id_document_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-emerald-700 font-medium hover:underline"
-                              >
-                                View ID
-                              </a>
-                            ) : (
-                              <span className="text-slate-400">None</span>
-                            )}
-                          </td>
-                          <td className="py-3.5 pr-4 capitalize font-medium">
-                            {t.verification_status}
-                          </td>
-                          <td className="py-3.5 pr-4">
-                            {t.is_published ? (
-                              <span className="rounded-full bg-emerald-50 text-emerald-700 px-2.5 py-0.5 text-xs font-semibold">
-                                Live
-                              </span>
-                            ) : (
-                              <span className="rounded-full bg-slate-100 text-slate-600 px-2.5 py-0.5 text-xs font-semibold">
-                                Draft
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3.5 text-right whitespace-nowrap space-x-2">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                handleTutorUpdate(t.id, {
-                                  verification_status: 'verified',
-                                  is_published: true,
-                                })
-                              }
-                              className="rounded-lg bg-emerald-700 text-white px-2.5 py-1.5 text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50"
-                            >
-                              Verify &amp; Publish
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                handleTutorUpdate(t.id, {
-                                  verification_status: 'rejected',
-                                  is_published: false,
-                                })
-                              }
-                              className="rounded-lg bg-red-50 text-red-700 border border-red-200 px-2.5 py-1.5 text-xs font-semibold hover:bg-red-100 disabled:opacity-50"
-                            >
-                              Reject
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                handleTutorUpdate(t.id, { is_published: !t.is_published })
-                              }
-                              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
-                            >
-                              {t.is_published ? 'Unpublish' : 'Publish'}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          ) : activeTab === 'users' ? (
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 overflow-x-auto">
-              <h2 className="text-lg font-bold mb-4">Registered Users</h2>
-              <table className="w-full text-sm text-left">
-                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="py-3 pr-4">Name</th>
-                    <th className="py-3 pr-4">Role</th>
-                    <th className="py-3 pr-4">Phone</th>
-                    <th className="py-3 pr-4">Location</th>
-                    <th className="py-3 pr-4">Status</th>
-                    <th className="py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {profiles.map((p) => (
-                    <tr key={p.id}>
-                      <td className="py-3.5 pr-4">
-                        <div className="font-semibold">{p.full_name}</div>
-                        <div className="text-xs text-slate-500">{p.email}</div>
-                      </td>
-                      <td className="py-3.5 pr-4 capitalize">{p.role}</td>
-                      <td className="py-3.5 pr-4">{p.phone || '—'}</td>
-                      <td className="py-3.5 pr-4">{p.location || '—'}</td>
-                      <td className="py-3.5 pr-4">
-                        {p.is_active ? 'Active' : 'Suspended'}
-                      </td>
-                      <td className="py-3.5 text-right">
-                        <button
-                          type="button"
-                          disabled={busyId === p.id || p.role === 'admin'}
-                          onClick={() => handleUserToggleActive(p.id, !p.is_active)}
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 disabled:opacity-40"
-                        >
-                          {p.is_active ? 'Suspend' : 'Activate'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          ) : activeTab === 'bookings' ? (
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 overflow-x-auto">
-              <h2 className="text-lg font-bold mb-4">Booking Requests</h2>
-              <table className="w-full text-sm text-left">
-                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="py-3 pr-4">Subject &amp; Level</th>
-                    <th className="py-3 pr-4">Requester</th>
-                    <th className="py-3 pr-4">Tutor</th>
-                    <th className="py-3 pr-4">Mode</th>
-                    <th className="py-3 text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {bookings.map((b) => (
-                    <tr key={b.id}>
-                      <td className="py-3.5 pr-4 font-semibold">
-                        {b.subject} • {b.student_level}
-                      </td>
-                      <td className="py-3.5 pr-4">
-                        {profileMap.get(b.requester_id)?.full_name || b.requester_id}
-                      </td>
-                      <td className="py-3.5 pr-4">
-                        {profileMap.get(b.tutor_id)?.full_name || b.tutor_id}
-                      </td>
-                      <td className="py-3.5 pr-4 capitalize">{b.preferred_mode}</td>
-                      <td className="py-3.5 text-right">
-                        <select
-                          value={b.status}
-                          disabled={busyId === b.id}
-                          onChange={(e) => handleBookingStatusChange(b.id, e.target.value)}
-                          className="border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white capitalize"
-                        >
-                          {['pending', 'accepted', 'declined', 'cancelled', 'completed'].map(
-                            (st) => (
-                              <option key={st} value={st}>
-                                {st}
-                              </option>
-                            )
-                          )}
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+              Loading admin console...
+            </div>
           ) : (
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 overflow-x-auto">
-              <h2 className="text-lg font-bold mb-4">Payments Audit Log</h2>
-              <table className="w-full text-sm text-left">
-                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="py-3 pr-4">Reference</th>
-                    <th className="py-3 pr-4">User</th>
-                    <th className="py-3 pr-4">Purpose</th>
-                    <th className="py-3 pr-4">Amount</th>
-                    <th className="py-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {payments.map((pay) => (
-                    <tr key={pay.id}>
-                      <td className="py-3.5 pr-4 font-mono text-xs">{pay.reference}</td>
-                      <td className="py-3.5 pr-4">
-                        {profileMap.get(pay.user_id)?.full_name || pay.user_id}
-                      </td>
-                      <td className="py-3.5 pr-4">{pay.purpose}</td>
-                      <td className="py-3.5 pr-4 font-semibold">
-                        {pay.currency} {Number(pay.amount_ghs).toFixed(2)}
-                      </td>
-                      <td className="py-3.5 capitalize">{pay.status}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
+            <>
+              {/* Tutor Verifications List (Paginated: 10 per page) */}
+              <section className="bg-white rounded-2xl border border-slate-200 p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Tutor Verifications ({filteredTutors.length})
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Approve or reject tutors before showing the Verified badge.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={tutorSearch}
+                      onChange={(e) => setTutorSearch(e.target.value)}
+                      placeholder="Search tutor..."
+                      className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-600"
+                    />
+                    <select
+                      value={tutorStatusFilter}
+                      onChange={(e) => setTutorStatusFilter(e.target.value)}
+                      className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                    >
+                      <option value="all">All statuses</option>
+                      <option value="unverified">Unverified</option>
+                      <option value="verified">Verified</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
+                  </div>
+                </div>
+
+                {paginatedTutors.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No tutors match your current filter.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">Tutor</th>
+                          <th className="py-2.5 pr-4">Headline</th>
+                          <th className="py-2.5 pr-4">Rate</th>
+                          <th className="py-2.5 pr-4">Published</th>
+                          <th className="py-2.5 pr-4">Status</th>
+                          <th className="py-2.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedTutors.map((t) => {
+                          const status = t.verification_status || 'unverified';
+                          return (
+                            <tr key={t.id} className="hover:bg-slate-50/70">
+                              <td className="py-3 pr-4">
+                                <p className="font-semibold text-slate-900">
+                                  {t.profile?.full_name || 'Unnamed Tutor'}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {t.profile?.email || 'No email'}
+                                </p>
+                              </td>
+                              <td className="py-3 pr-4 text-slate-600 max-w-xs truncate">
+                                {t.headline || '—'}
+                              </td>
+                              <td className="py-3 pr-4 whitespace-nowrap">
+                                {t.hourly_rate_ghs != null
+                                  ? `GHS ${Number(t.hourly_rate_ghs).toFixed(0)}`
+                                  : '—'}
+                              </td>
+                              <td className="py-3 pr-4">
+                                <span
+                                  className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                                    t.is_published
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {t.is_published ? 'Yes' : 'Draft'}
+                                </span>
+                              </td>
+                              <td className="py-3 pr-4">
+                                <span
+                                  className={`text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full ${
+                                    status === 'verified'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : status === 'rejected'
+                                      ? 'bg-red-100 text-red-700'
+                                      : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  {status}
+                                </span>
+                              </td>
+                              <td className="py-3 text-right whitespace-nowrap space-x-2">
+                                {status !== 'verified' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateTutorVerification(t.id, 'verified')}
+                                    className="text-xs font-semibold bg-emerald-700 text-white px-2.5 py-1 rounded-lg hover:bg-emerald-800"
+                                  >
+                                    Verify
+                                  </button>
+                                )}
+                                {status !== 'rejected' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateTutorVerification(t.id, 'rejected')}
+                                    className="text-xs font-semibold border border-red-200 text-red-700 px-2.5 py-1 rounded-lg hover:bg-red-50"
+                                  >
+                                    Reject
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={tutorsPage}
+                  totalItems={filteredTutors.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setTutorsPage}
+                />
+              </section>
+
+              {/* Users List (Paginated: 10 per page) */}
+              <section className="bg-white rounded-2xl border border-slate-200 p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Users ({filteredUsers.length})
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      View registered accounts and activate or suspend access.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={userSearch}
+                      onChange={(e) => setUserSearch(e.target.value)}
+                      placeholder="Search name, email, phone..."
+                      className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-600"
+                    />
+                    <select
+                      value={userRoleFilter}
+                      onChange={(e) => setUserRoleFilter(e.target.value)}
+                      className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                    >
+                      <option value="all">All roles</option>
+                      <option value="parent">Parent</option>
+                      <option value="student">Student</option>
+                      <option value="tutor">Tutor</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  </div>
+                </div>
+
+                {paginatedUsers.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No users match your current filter.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">Name</th>
+                          <th className="py-2.5 pr-4">Phone</th>
+                          <th className="py-2.5 pr-4">Role</th>
+                          <th className="py-2.5 pr-4">Location</th>
+                          <th className="py-2.5 pr-4">Status</th>
+                          <th className="py-2.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedUsers.map((u) => {
+                          const isActive = u.is_active !== false;
+                          return (
+                            <tr key={u.id} className="hover:bg-slate-50/70">
+                              <td className="py-3 pr-4">
+                                <p className="font-semibold text-slate-900">
+                                  {u.full_name || 'Unnamed User'}
+                                </p>
+                                <p className="text-xs text-slate-500">{u.email}</p>
+                              </td>
+                              <td className="py-3 pr-4 text-slate-600 whitespace-nowrap">
+                                {u.phone || '—'}
+                              </td>
+                              <td className="py-3 pr-4 capitalize font-medium text-slate-700">
+                                {u.role}
+                              </td>
+                              <td className="py-3 pr-4 text-slate-600">
+                                {u.location || '—'}
+                              </td>
+                              <td className="py-3 pr-4">
+                                <span
+                                  className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                                    isActive
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-red-50 text-red-700'
+                                  }`}
+                                >
+                                  {isActive ? 'Active' : 'Suspended'}
+                                </span>
+                              </td>
+                              <td className="py-3 text-right whitespace-nowrap">
+                                {u.id !== user.id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateUserActive(u)}
+                                    className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition ${
+                                      isActive
+                                        ? 'border-red-200 text-red-700 hover:bg-red-50'
+                                        : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                                    }`}
+                                  >
+                                    {isActive ? 'Suspend' : 'Activate'}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={usersPage}
+                  totalItems={filteredUsers.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setUsersPage}
+                />
+              </section>
+            </>
           )}
         </main>
       </div>
@@ -532,7 +557,7 @@ function AdminWorkspace({ profile }) {
 export default function AdminDashboardPage() {
   return (
     <ProtectedRoute allowedRoles={['admin']}>
-      {(props) => <AdminWorkspace {...props} />}
+      {(props) => <AdminConsole {...props} />}
     </ProtectedRoute>
   );
 }
