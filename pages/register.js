@@ -62,6 +62,26 @@ export default function Register() {
       ? `${address.trim()}, ${city}`
       : city;
 
+    // Check if phone number is already registered before creating the auth account
+    if (normalizedPhone) {
+      const { data: phoneTaken, error: phoneCheckError } = await supabase.rpc(
+        'is_phone_registered',
+        { check_phone: normalizedPhone }
+      );
+
+      if (phoneCheckError) {
+        setError('Could not verify phone number. Please try again.');
+        setLoading(false);
+        return;
+      }
+
+      if (phoneTaken) {
+        setError('This phone number is already registered.');
+        setLoading(false);
+        return;
+      }
+    }
+
     const { data, error: signUpError } = await supabase.auth.signUp({
       email: email.trim(),
       password,
