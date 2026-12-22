@@ -250,26 +250,26 @@ export default function TutorsDirectory() {
                   </button>
                 </>
               ) : (
-            <>
-              <div className="mb-4 text-sm text-slate-600">
-                Showing{' '}
-                <span className="font-semibold text-slate-900">
-                  {startIndex + 1}–{Math.min(startIndex + TUTORS_PER_PAGE, filteredTutors.length)}
-                </span>{' '}
-                of{' '}
-                <span className="font-semibold text-slate-900">{filteredTutors.length}</span>{' '}
-                tutors
-              </div>
+                <>
+                  <Link
+                    href="/login"
+                    className="font-semibold text-slate-700 hover:text-slate-900 px-3 py-1.5"
+                  >
+                    Log in
+                  </Link>
+                  <Link
+                    href="/register"
+                    className="rounded-full bg-slate-900 text-white px-4 py-2 font-semibold hover:bg-emerald-800 transition"
+                  >
+                    Get Started
+                  </Link>
+                </>
+              )}
+            </div>
+          </div>
+        </header>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {paginatedTutors.map((tutor) => {
-                  const stats = ratingStatsById[tutor.id];
-                  const avgRating =
-                    stats && stats.count > 0
-                      ? (stats.total / stats.count).toFixed(1)
-                      : null;
-
-                  return (
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
           <div className="mb-8">
             <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
               Find a Tutor in Ghana
@@ -358,85 +358,96 @@ export default function TutorsDirectory() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredTutors.map((tutor) => {
-                const stats = ratingStatsById[tutor.id];
-                const avgRating =
-                  stats && stats.count > 0
-                    ? (stats.total / stats.count).toFixed(1)
-                    : null;
+            <>
+              <div className="mb-4 text-sm text-slate-600">
+                Showing{' '}
+                <span className="font-semibold text-slate-900">
+                  {startIndex + 1}–{Math.min(startIndex + TUTORS_PER_PAGE, filteredTutors.length)}
+                </span>{' '}
+                of{' '}
+                <span className="font-semibold text-slate-900">{filteredTutors.length}</span>{' '}
+                tutors
+              </div>
 
-                return (
-                  <Link
-                    key={tutor.id}
-                    href={`/tutors/${tutor.id}`}
-                    className="group bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between hover:border-emerald-500 hover:shadow-lg transition-all"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h2 className="text-lg font-bold text-slate-900 group-hover:text-emerald-700 transition">
-                              {tutor.full_name}
-                            </h2>
-                            {tutor.verification_status === 'verified' && (
-                              <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold">
-                                Verified
-                              </span>
-                            )}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {paginatedTutors.map((tutor) => {
+                  const stats = ratingStatsById[tutor.id];
+                  const avgRating =
+                    stats && stats.count > 0
+                      ? (stats.total / stats.count).toFixed(1)
+                      : null;
+
+                  return (
+                    <Link
+                      key={tutor.id}
+                      href={`/tutors/${tutor.id}`}
+                      className="group bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between hover:border-emerald-500 hover:shadow-lg transition-all"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h2 className="text-lg font-bold text-slate-900 group-hover:text-emerald-700 transition">
+                                {tutor.full_name}
+                              </h2>
+                              {tutor.verification_status === 'verified' && (
+                                <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold">
+                                  Verified
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {tutor.location || 'Ghana'} • {tutor.years_experience} yrs exp.
+                            </p>
                           </div>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            {tutor.location || 'Ghana'} • {tutor.years_experience} yrs exp.
+
+                          <div className="text-right shrink-0">
+                            <div className="text-sm font-extrabold text-slate-900">
+                              {tutor.hourly_rate_ghs != null
+                                ? `GHS ${Number(tutor.hourly_rate_ghs).toFixed(0)}/month`
+                                : 'Rate on request'}
+                            </div>
+                            <div className="text-xs text-amber-600 font-medium">
+                              {avgRating
+                                ? `★ ${avgRating} / 5 (${stats.count})`
+                                : 'No ratings yet'}
+                            </div>
+                          </div>
+                        </div>
+
+                        {tutor.headline && (
+                          <p className="mt-4 text-sm font-semibold text-slate-800">
+                            {tutor.headline}
                           </p>
-                        </div>
+                        )}
 
-                        <div className="text-right shrink-0">
-                          <div className="text-sm font-extrabold text-slate-900">
-                            {tutor.hourly_rate_ghs != null
-                              ? `GHS ${Number(tutor.hourly_rate_ghs).toFixed(0)}/month`
-                              : 'Rate on request'}
-                          </div>
-                          <div className="text-xs text-amber-600 font-medium">
-                            {avgRating
-                              ? `★ ${avgRating} / 5 (${stats.count})`
-                              : 'No ratings yet'}
-                          </div>
+                        {tutor.bio && (
+                          <p className="mt-1.5 text-sm text-slate-600 line-clamp-3">
+                            {tutor.bio}
+                          </p>
+                        )}
+
+                        <div className="mt-4 flex flex-wrap gap-1.5">
+                          {(tutor.subjects || []).slice(0, 4).map((subj) => (
+                            <span
+                              key={subj}
+                              className="rounded-lg bg-slate-100 text-slate-700 px-2.5 py-1 text-xs font-medium"
+                            >
+                              {subj}
+                            </span>
+                          ))}
                         </div>
                       </div>
 
-                      {tutor.headline && (
-                        <p className="mt-4 text-sm font-semibold text-slate-800">
-                          {tutor.headline}
-                        </p>
-                      )}
-
-                      {tutor.bio && (
-                        <p className="mt-1.5 text-sm text-slate-600 line-clamp-3">
-                          {tutor.bio}
-                        </p>
-                      )}
-
-                      <div className="mt-4 flex flex-wrap gap-1.5">
-                        {(tutor.subjects || []).slice(0, 4).map((subj) => (
-                          <span
-                            key={subj}
-                            className="rounded-lg bg-slate-100 text-slate-700 px-2.5 py-1 text-xs font-medium"
-                          >
-                            {subj}
-                          </span>
-                        ))}
+                      <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
+                        <span className="capitalize text-slate-500">
+                          {tutor.mode === 'both' ? 'In-person & Online' : tutor.mode}
+                        </span>
+                        <span className="text-emerald-700 group-hover:translate-x-0.5 transition-transform">
+                          View profile &amp; book &rarr;
+                        </span>
                       </div>
-                    </div>
-
-                    <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
-                      <span className="capitalize text-slate-500">
-                        {tutor.mode === 'both' ? 'In-person & Online' : tutor.mode}
-                      </span>
-                      <span className="text-emerald-700 group-hover:translate-x-0.5 transition-transform">
-                        View profile &amp; book &rarr;
-                      </span>
-                    </div>
-                  </Link>
+                    </Link>
                   );
                 })}
               </div>
