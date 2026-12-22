@@ -77,6 +77,15 @@ function AdminConsole({ user, profile }) {
   const [tutorStatusFilter, setTutorStatusFilter] = useState('all');
   const [tutorsPage, setTutorsPage] = useState(1);
 
+  const [bookingsPage, setBookingsPage] = useState(1);
+
+  const scrollToSection = (sectionId) => {
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   useEffect(() => {
     async function loadAdminData() {
       setLoading(true);
@@ -95,7 +104,7 @@ function AdminConsole({ user, profile }) {
               .order('updated_at', { ascending: false }),
             supabase
               .from('booking_requests')
-              .select('id, status')
+              .select('*')
               .order('created_at', { ascending: false }),
           ]);
 
@@ -178,6 +187,11 @@ function AdminConsole({ user, profile }) {
   const paginatedTutors = filteredTutors.slice(
     (tutorsPage - 1) * ITEMS_PER_PAGE,
     tutorsPage * ITEMS_PER_PAGE
+  );
+
+  const paginatedBookings = bookings.slice(
+    (bookingsPage - 1) * ITEMS_PER_PAGE,
+    bookingsPage * ITEMS_PER_PAGE
   );
 
   const updateUserActive = async (targetUser) => {
@@ -264,12 +278,64 @@ function AdminConsole({ user, profile }) {
         </header>
 
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-          {/* Summary Stats */}
+          {/* Summary Stats (Clickable) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <button
+              type="button"
+              onClick={() => {
+                setUserRoleFilter('all');
+                setUserSearch('');
+                setUsersPage(1);
+                scrollToSection('admin-users-section');
+              }}
+              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+            >
               <p className="text-xs font-semibold text-slate-500 uppercase">Total Users</p>
               <p className="text-2xl font-extrabold text-slate-900 mt-1">{users.length}</p>
-            </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTutorStatusFilter('all');
+                setTutorSearch('');
+                setTutorsPage(1);
+                scrollToSection('admin-tutors-section');
+              }}
+              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-slate-500 uppercase">Total Tutors</p>
+              <p className="text-2xl font-extrabold text-slate-900 mt-1">{tutors.length}</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTutorStatusFilter('verified');
+                setTutorSearch('');
+                setTutorsPage(1);
+                scrollToSection('admin-tutors-section');
+              }}
+              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-slate-500 uppercase">Verified Tutors</p>
+              <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+                {tutors.filter((t) => t.verification_status === 'verified').length}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setBookingsPage(1);
+                scrollToSection('admin-bookings-section');
+              }}
+              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-slate-500 uppercase">Lesson Requests</p>
+              <p className="text-2xl font-extrabold text-slate-900 mt-1">{bookings.length}</p>
+            </button>
+          </div>
             <div className="bg-white rounded-2xl border border-slate-200 p-5">
               <p className="text-xs font-semibold text-slate-500 uppercase">Total Tutors</p>
               <p className="text-2xl font-extrabold text-slate-900 mt-1">{tutors.length}</p>
@@ -304,7 +370,10 @@ function AdminConsole({ user, profile }) {
           ) : (
             <>
               {/* Tutor Verifications List (Paginated: 10 per page) */}
-              <section className="bg-white rounded-2xl border border-slate-200 p-6">
+              <section
+                id="admin-tutors-section"
+                className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
+              >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">
@@ -435,7 +504,10 @@ function AdminConsole({ user, profile }) {
               </section>
 
               {/* Users List (Paginated: 10 per page) */}
-              <section className="bg-white rounded-2xl border border-slate-200 p-6">
+              <section
+                id="admin-users-section"
+                className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
+              >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">
@@ -544,6 +616,71 @@ function AdminConsole({ user, profile }) {
                   totalItems={filteredUsers.length}
                   perPage={ITEMS_PER_PAGE}
                   onPageChange={setUsersPage}
+                />
+              </section>
+
+              {/* Lesson Requests List (Paginated: 10 per page) */}
+              <section
+                id="admin-bookings-section"
+                className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
+              >
+                <div className="mb-5">
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Lesson Requests ({bookings.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Recent lesson requests submitted by parents and students.
+                  </p>
+                </div>
+
+                {paginatedBookings.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No lesson requests yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">Subject</th>
+                          <th className="py-2.5 pr-4">Level</th>
+                          <th className="py-2.5 pr-4">Mode</th>
+                          <th className="py-2.5 pr-4">Frequency</th>
+                          <th className="py-2.5 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedBookings.map((b) => (
+                          <tr key={b.id} className="hover:bg-slate-50/70">
+                            <td className="py-3 pr-4 font-semibold text-slate-900">
+                              {b.subject || '—'}
+                            </td>
+                            <td className="py-3 pr-4 text-slate-600">
+                              {b.student_level || '—'}
+                            </td>
+                            <td className="py-3 pr-4 capitalize text-slate-600">
+                              {b.preferred_mode || '—'}
+                            </td>
+                            <td className="py-3 pr-4 text-slate-600">
+                              {b.sessions_per_week ? `${b.sessions_per_week}x/week` : '—'}
+                            </td>
+                            <td className="py-3 text-right">
+                              <span className="text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                                {b.status || 'pending'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={bookingsPage}
+                  totalItems={bookings.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setBookingsPage}
                 />
               </section>
             </>
