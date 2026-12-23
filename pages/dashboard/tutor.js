@@ -482,6 +482,7 @@ function TutorWorkspace({ user, profile }) {
           .upsert({
             id: user.id,
             top_tutor_expires_at: newExpiry.toISOString(),
+            is_published: true,
           });
 
         if (updateErr) throw updateErr;
@@ -489,9 +490,10 @@ function TutorWorkspace({ user, profile }) {
         setTutorProfile((p) => ({
           ...p,
           top_tutor_expires_at: newExpiry.toISOString(),
+          is_published: true,
         }));
         setTopTutorMessage(
-          `Payment successful! Your Top Tutor badge is active until ${newExpiry.toLocaleDateString()}.`
+          `Payment successful! Your profile is now published and your Top Tutor badge is active until ${newExpiry.toLocaleDateString()}.`
         );
       } catch (err) {
         setTopTutorError(
