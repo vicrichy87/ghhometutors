@@ -145,6 +145,10 @@ function TutorWorkspace({ user, profile }) {
   const router = useRouter();
   const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url || '');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [phone, setPhone] = useState(profile?.phone || '');
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneMessage, setPhoneMessage] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [tutorProfile, setTutorProfile] = useState({
     headline: '',
     bio: '',
@@ -290,6 +294,50 @@ function TutorWorkspace({ user, profile }) {
       setMessage(err.message || 'Could not remove profile picture.');
     } finally {
       setUploadingAvatar(false);
+    }
+  };
+
+  const handleSavePhone = async () => {
+    setPhoneMessage('');
+    setPhoneError('');
+
+    const normalizedPhone = phone.trim();
+    if (!normalizedPhone) {
+      setPhoneError('Please enter a valid phone number.');
+      return;
+    }
+
+    setSavingPhone(true);
+
+    try {
+      // Only check for duplicates if the tutor actually changed their number
+      if (normalizedPhone !== (profile?.phone || '').trim()) {
+        const { data: phoneTaken, error: phoneCheckError } = await supabase.rpc(
+          'is_phone_registered',
+          { check_phone: normalizedPhone }
+        );
+
+        if (phoneCheckError) throw phoneCheckError;
+
+        if (phoneTaken) {
+          setPhoneError('This phone number is already registered to another account.');
+          setSavingPhone(false);
+          return;
+        }
+      }
+
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ phone: normalizedPhone })
+        .eq('id', user.id);
+
+      if (updateError) throw updateError;
+
+      setPhoneMessage('Phone number updated successfully.');
+    } catch (err) {
+      setPhoneError(err.message || 'Could not update phone number.');
+    } finally {
+      setSavingPhone(false);
     }
   };
 
@@ -667,6 +715,43 @@ function TutorWorkspace({ user, profile }) {
                       </button>
                     )}
                   </div>
+                </div>
+              </div>
+
+              {/* Editable Phone Number */}
+              <div className="mb-6 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <label className="block text-sm font-semibold text-slate-900 mb-1">
+                  Phone / WhatsApp Number
+                </label>
+                <p className="text-xs text-slate-500 mb-3">
+                  Parents and students will see this number after unlocking your contact details.
+                </p>
+                {phoneMessage && (
+                  <div className="mb-3 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                    {phoneMessage}
+                  </div>
+                )}
+                {phoneError && (
+                  <div className="mb-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+                    {phoneError}
+                  </div>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="tel"
+                    placeholder="e.g. 0240000000"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="flex-1 border border-slate-300 rounded-xl px-3.5 py-2 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSavePhone}
+                    disabled={savingPhone}
+                    className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 transition disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {savingPhone ? 'Saving...' : 'Update Phone'}
+                  </button>
                 </div>
               </div>
 
