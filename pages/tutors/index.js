@@ -220,6 +220,16 @@ export default function TutorsDirectory() {
   const startIndex = (currentPage - 1) * TUTORS_PER_PAGE;
   const paginatedTutors = filteredTutors.slice(startIndex, startIndex + TUTORS_PER_PAGE);
 
+  // Group pagination buttons into blocks of 10 (e.g. 1–10, 11–20, 21–30)
+  const PAGES_PER_GROUP = 10;
+  const currentGroup = Math.floor((currentPage - 1) / PAGES_PER_GROUP);
+  const groupStartPage = currentGroup * PAGES_PER_GROUP + 1;
+  const groupEndPage = Math.min(groupStartPage + PAGES_PER_GROUP - 1, totalPages);
+  const visiblePageNumbers = Array.from(
+    { length: groupEndPage - groupStartPage + 1 },
+    (_, i) => groupStartPage + i
+  );
+
   const goToPage = (page) => {
     const next = Math.min(Math.max(1, page), totalPages);
     setCurrentPage(next);
@@ -484,39 +494,68 @@ export default function TutorsDirectory() {
               </div>
 
               {totalPages > 1 && (
-                <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => goToPage(currentPage - 1)}
-                    disabled={currentPage === 1}
-                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
-                  >
-                    &larr; Previous
-                  </button>
-
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                <div className="mt-10 flex flex-col items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
                     <button
-                      key={page}
                       type="button"
-                      onClick={() => goToPage(page)}
-                      className={`h-9 min-w-[2.25rem] rounded-xl px-3 text-sm font-semibold transition ${
-                        currentPage === page
-                          ? 'bg-emerald-700 text-white shadow-sm'
-                          : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
+                      onClick={() => goToPage(currentPage - 1)}
+                      disabled={currentPage === 1}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
                     >
-                      {page}
+                      &larr; Previous
                     </button>
-                  ))}
 
-                  <button
-                    type="button"
-                    onClick={() => goToPage(currentPage + 1)}
-                    disabled={currentPage === totalPages}
-                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
-                  >
-                    Next &rarr;
-                  </button>
+                    {groupStartPage > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => goToPage(groupStartPage - 1)}
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition"
+                        title={`Go to pages ${Math.max(1, groupStartPage - PAGES_PER_GROUP)}–${groupStartPage - 1}`}
+                      >
+                        &laquo; {Math.max(1, groupStartPage - PAGES_PER_GROUP)}–{groupStartPage - 1}
+                      </button>
+                    )}
+
+                    {visiblePageNumbers.map((page) => (
+                      <button
+                        key={page}
+                        type="button"
+                        onClick={() => goToPage(page)}
+                        className={`h-9 min-w-[2.25rem] rounded-xl px-3 text-sm font-semibold transition ${
+                          currentPage === page
+                            ? 'bg-emerald-700 text-white shadow-sm'
+                            : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {page}
+                      </button>
+                    ))}
+
+                    {groupEndPage < totalPages && (
+                      <button
+                        type="button"
+                        onClick={() => goToPage(groupEndPage + 1)}
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition"
+                        title={`Go to pages ${groupEndPage + 1}–${Math.min(groupEndPage + PAGES_PER_GROUP, totalPages)}`}
+                      >
+                        {groupEndPage + 1}–{Math.min(groupEndPage + PAGES_PER_GROUP, totalPages)} &raquo;
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => goToPage(currentPage + 1)}
+                      disabled={currentPage === totalPages}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                    >
+                      Next &rarr;
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-slate-500">
+                    Page <span className="font-semibold text-slate-900">{currentPage}</span> of{' '}
+                    <span className="font-semibold text-slate-900">{totalPages}</span>
+                  </p>
                 </div>
               )}
             </>
