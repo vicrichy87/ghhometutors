@@ -441,152 +441,6 @@ function TutorWorkspace({ user, profile }) {
 
         <main className="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-7 space-y-6">
-            {/* Identity Verification Card */}
-            {!isVerified && (
-              <section
-                id="verification-section"
-                className={`rounded-2xl border p-6 ${
-                  isPending
-                    ? 'bg-amber-50/60 border-amber-200'
-                    : 'bg-white border-amber-300 shadow-sm'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3 mb-3">
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-900">
-                      {isPending
-                        ? 'Verification Under Review'
-                        : 'Get Verified — Upload Your ID Card'}
-                    </h2>
-                    <p className="text-xs text-slate-600 mt-1">
-                      {isPending
-                        ? 'Your ID details have been submitted. An admin will review and approve your Verified badge soon.'
-                        : 'Before the admin can verify your tutor profile, please provide your ID card type, ID number, and upload a clear photo of your ID card.'}
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 text-[11px] font-bold uppercase px-2.5 py-1 rounded-full ${
-                      isPending
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-red-100 text-red-700'
-                    }`}
-                  >
-                    {tutorProfile.verification_status || 'unverified'}
-                  </span>
-                </div>
-
-                {idMessage && (
-                  <div className="mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
-                    {idMessage}
-                  </div>
-                )}
-                {idError && (
-                  <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
-                    {idError}
-                  </div>
-                )}
-
-                <form onSubmit={handleSubmitVerification} className="space-y-4 mt-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        ID Card Type
-                      </label>
-                      <select
-                        required
-                        value={tutorProfile.id_card_type}
-                        onChange={(e) =>
-                          setTutorProfile((p) => ({
-                            ...p,
-                            id_card_type: e.target.value,
-                          }))
-                        }
-                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
-                      >
-                        <option value="">Select ID type</option>
-                        {ID_CARD_TYPES.map((type) => (
-                          <option key={type} value={type}>
-                            {type}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        ID Card Number
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="e.g. GHA-123456789-0"
-                        value={tutorProfile.id_card_number}
-                        onChange={(e) =>
-                          setTutorProfile((p) => ({
-                            ...p,
-                            id_card_number: e.target.value,
-                          }))
-                        }
-                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Photo of ID Card
-                    </label>
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300">
-                      {idPreviewUrl ? (
-                        <img
-                          src={idPreviewUrl}
-                          alt="ID card preview"
-                          className="h-16 w-24 object-cover rounded-lg border border-slate-300"
-                        />
-                      ) : tutorProfile.id_card_url ? (
-                        <div className="h-16 w-24 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-semibold flex items-center justify-center text-center px-2 border border-emerald-200">
-                          ID Uploaded
-                        </div>
-                      ) : (
-                        <div className="h-16 w-24 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-medium flex items-center justify-center">
-                          No Photo
-                        </div>
-                      )}
-
-                      <div className="flex-1">
-                        <p className="text-xs text-slate-600 mb-2">
-                          JPG, PNG, or WebP. Max 5 MB. Stored securely for admin review only.
-                        </p>
-                        <label className="cursor-pointer inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-emerald-800 transition">
-                          {idPreviewUrl || tutorProfile.id_card_url
-                            ? 'Replace ID Photo'
-                            : 'Upload ID Photo'}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleIdFileSelect}
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={submittingId}
-                    className="bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
-                  >
-                    {submittingId
-                      ? 'Submitting...'
-                      : isPending
-                      ? 'Update Verification Details'
-                      : 'Submit for Verification'}
-                  </button>
-                </form>
-              </section>
-            )}
-
             {/* Tutor Profile Section */}
             <section className="bg-white rounded-2xl border border-slate-200 p-6">
               <div className="flex items-center justify-between mb-4">
@@ -802,6 +656,152 @@ function TutorWorkspace({ user, profile }) {
                 </button>
               </form>
             </section>
+
+            {/* Identity Verification Card */}
+            {!isVerified && (
+              <section
+                id="verification-section"
+                className={`rounded-2xl border p-6 ${
+                  isPending
+                    ? 'bg-amber-50/60 border-amber-200'
+                    : 'bg-white border-amber-300 shadow-sm'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3 mb-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      {isPending
+                        ? 'Verification Under Review'
+                        : 'Get Verified — Upload Your ID Card'}
+                    </h2>
+                    <p className="text-xs text-slate-600 mt-1">
+                      {isPending
+                        ? 'Your ID details have been submitted. An admin will review and approve your Verified badge soon.'
+                        : 'Before the admin can verify your tutor profile, please provide your ID card type, ID number, and upload a clear photo of your ID card.'}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 text-[11px] font-bold uppercase px-2.5 py-1 rounded-full ${
+                      isPending
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-red-100 text-red-700'
+                    }`}
+                  >
+                    {tutorProfile.verification_status || 'unverified'}
+                  </span>
+                </div>
+
+                {idMessage && (
+                  <div className="mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                    {idMessage}
+                  </div>
+                )}
+                {idError && (
+                  <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+                    {idError}
+                  </div>
+                )}
+
+                <form onSubmit={handleSubmitVerification} className="space-y-4 mt-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        ID Card Type
+                      </label>
+                      <select
+                        required
+                        value={tutorProfile.id_card_type}
+                        onChange={(e) =>
+                          setTutorProfile((p) => ({
+                            ...p,
+                            id_card_type: e.target.value,
+                          }))
+                        }
+                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                      >
+                        <option value="">Select ID type</option>
+                        {ID_CARD_TYPES.map((type) => (
+                          <option key={type} value={type}>
+                            {type}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        ID Card Number
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. GHA-123456789-0"
+                        value={tutorProfile.id_card_number}
+                        onChange={(e) =>
+                          setTutorProfile((p) => ({
+                            ...p,
+                            id_card_number: e.target.value,
+                          }))
+                        }
+                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Photo of ID Card
+                    </label>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300">
+                      {idPreviewUrl ? (
+                        <img
+                          src={idPreviewUrl}
+                          alt="ID card preview"
+                          className="h-16 w-24 object-cover rounded-lg border border-slate-300"
+                        />
+                      ) : tutorProfile.id_card_url ? (
+                        <div className="h-16 w-24 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-semibold flex items-center justify-center text-center px-2 border border-emerald-200">
+                          ID Uploaded
+                        </div>
+                      ) : (
+                        <div className="h-16 w-24 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-medium flex items-center justify-center">
+                          No Photo
+                        </div>
+                      )}
+
+                      <div className="flex-1">
+                        <p className="text-xs text-slate-600 mb-2">
+                          JPG, PNG, or WebP. Max 5 MB. Stored securely for admin review only.
+                        </p>
+                        <label className="cursor-pointer inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-emerald-800 transition">
+                          {idPreviewUrl || tutorProfile.id_card_url
+                            ? 'Replace ID Photo'
+                            : 'Upload ID Photo'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleIdFileSelect}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submittingId}
+                    className="bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {submittingId
+                      ? 'Submitting...'
+                      : isPending
+                      ? 'Update Verification Details'
+                      : 'Submit for Verification'}
+                  </button>
+                </form>
+              </section>
+            )}
           </div>
 
           <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 h-fit">
