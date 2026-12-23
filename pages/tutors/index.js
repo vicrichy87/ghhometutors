@@ -159,39 +159,55 @@ export default function TutorsDirectory() {
   const filteredTutors = useMemo(() => {
     const subj = subjectFilter.trim().toLowerCase();
     const loc = locationFilter.trim().toLowerCase();
+    const now = Date.now();
 
-    return tutors.filter((tutor) => {
-      if (verifiedOnly && tutor.verification_status !== 'verified') {
-        return false;
-      }
+    const isTopTutor = (t) =>
+      Boolean(
+        t.is_top_tutor ||
+          (t.top_tutor_expires_at &&
+            new Date(t.top_tutor_expires_at).getTime() > now)
+      );
 
-      if (modeFilter !== 'all') {
-        if (modeFilter === 'online' && !['online', 'both'].includes(tutor.mode)) {
+    return tutors
+      .filter((tutor) => {
+        if (verifiedOnly && tutor.verification_status !== 'verified') {
           return false;
         }
-        if (modeFilter === 'in-person' && !['in-person', 'both'].includes(tutor.mode)) {
-          return false;
+
+        if (modeFilter !== 'all') {
+          if (modeFilter === 'online' && !['online', 'both'].includes(tutor.mode)) {
+            return false;
+          }
+          if (modeFilter === 'in-person' && !['in-person', 'both'].includes(tutor.mode)) {
+            return false;
+          }
         }
-      }
 
-      if (loc) {
-        const tutorLoc = (tutor.location || '').toLowerCase();
-        if (!tutorLoc.includes(loc)) return false;
-      }
+        if (loc) {
+          const tutorLoc = (tutor.location || '').toLowerCase();
+          if (!tutorLoc.includes(loc)) return false;
+        }
 
-      if (subj) {
-        const subjectsMatch = (tutor.subjects || []).some((s) =>
-          s.toLowerCase().includes(subj)
-        );
-        const headlineMatch = (tutor.headline || '').toLowerCase().includes(subj);
-        const levelsMatch = (tutor.levels || []).some((l) =>
-          l.toLowerCase().includes(subj)
-        );
-        if (!subjectsMatch && !headlineMatch && !levelsMatch) return false;
-      }
+        if (subj) {
+          const subjectsMatch = (tutor.subjects || []).some((s) =>
+            s.toLowerCase().includes(subj)
+          );
+          const headlineMatch = (tutor.headline || '').toLowerCase().includes(subj);
+          const levelsMatch = (tutor.levels || []).some((l) =>
+            l.toLowerCase().includes(subj)
+          );
+          if (!subjectsMatch && !headlineMatch && !levelsMatch) return false;
+        }
 
-      return true;
-    });
+        return true;
+      })
+      .sort((a, b) => {
+        // Active Top Tutors always appear first
+        const aTop = isTopTutor(a) ? 1 : 0;
+        const bTop = isTopTutor(b) ? 1 : 0;
+        if (aTop !== bTop) return bTop - aTop;
+        return 0;
+      });
   }, [tutors, subjectFilter, locationFilter, modeFilter, verifiedOnly]);
 
   // Reset to page 1 whenever filters change
@@ -376,20 +392,34 @@ export default function TutorsDirectory() {
                     stats && stats.count > 0
                       ? (stats.total / stats.count).toFixed(1)
                       : null;
+                  const isTop = Boolean(
+                    tutor.is_top_tutor ||
+                      (tutor.top_tutor_expires_at &&
+                        new Date(tutor.top_tutor_expires_at).getTime() > Date.now())
+                  );
 
                   return (
                     <Link
                       key={tutor.id}
                       href={`/tutors/${tutor.id}`}
-                      className="group bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between hover:border-emerald-500 hover:shadow-lg transition-all"
+                      className={`group rounded-2xl border p-6 flex flex-col justify-between hover:shadow-lg transition-all ${
+                        isTop
+                          ? 'bg-gradient-to-br from-amber-50/60 via-white to-white border-amber-300 hover:border-amber-500 ring-1 ring-amber-200/60'
+                          : 'bg-white border-slate-200 hover:border-emerald-500'
+                      }`}
                     >
                       <div>
                         <div className="flex items-start justify-between gap-3">
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <h2 className="text-lg font-bold text-slate-900 group-hover:text-emerald-700 transition">
                                 {tutor.full_name}
                               </h2>
+                              {isTop && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/25 text-amber-950 border border-amber-400 px-2 py-0.5 text-[11px] font-bold">
+                                  ★ Top Tutor
+                                </span>
+                              )}
                               {tutor.verification_status === 'verified' && (
                                 <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold">
                                   Verified
