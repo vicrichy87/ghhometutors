@@ -65,6 +65,7 @@ function AdminConsole({ user, profile }) {
   const [tutors, setTutors] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [topTutorPayments, setTopTutorPayments] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
   const [enquiries, setEnquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
@@ -82,6 +83,7 @@ function AdminConsole({ user, profile }) {
 
   const [bookingsPage, setBookingsPage] = useState(1);
   const [topTutorsPage, setTopTutorsPage] = useState(1);
+  const [subscriptionsPage, setSubscriptionsPage] = useState(1);
   const [enquiriesPage, setEnquiriesPage] = useState(1);
 
   // State for viewing tutor ID card modal
@@ -136,6 +138,7 @@ function AdminConsole({ user, profile }) {
           { data: tutorRows, error: tErr },
           { data: bookingRows },
           { data: topPaymentRows },
+          { data: subscriptionRows },
           { data: enquiryRows },
         ] = await Promise.all([
           supabase
@@ -152,6 +155,10 @@ function AdminConsole({ user, profile }) {
             .order('created_at', { ascending: false }),
           supabase
             .from('top_tutor_payments')
+            .select('*')
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('monthly_subscriptions')
             .select('*')
             .order('created_at', { ascending: false }),
           supabase
@@ -179,10 +186,16 @@ function AdminConsole({ user, profile }) {
           profile: profileMap[tp.tutor_id] || null,
         }));
 
+        const enrichedSubscriptions = (subscriptionRows || []).map((sub) => ({
+          ...sub,
+          profile: profileMap[sub.user_id] || null,
+        }));
+
         setUsers(profileList);
         setTutors(enrichedTutors);
         setBookings(bookingRows || []);
         setTopTutorPayments(enrichedTopPayments);
+        setSubscriptions(enrichedSubscriptions);
         setEnquiries(enquiryRows || []);
       } catch (err) {
         setError(err.message || 'Could not load admin data.');
@@ -266,6 +279,11 @@ function AdminConsole({ user, profile }) {
     topTutorsPage * ITEMS_PER_PAGE
   );
 
+  const paginatedSubscriptions = subscriptions.slice(
+    (subscriptionsPage - 1) * ITEMS_PER_PAGE,
+    subscriptionsPage * ITEMS_PER_PAGE
+  );
+
   const paginatedEnquiries = enquiries.slice(
     (enquiriesPage - 1) * ITEMS_PER_PAGE,
     enquiriesPage * ITEMS_PER_PAGE
@@ -273,6 +291,10 @@ function AdminConsole({ user, profile }) {
 
   const activeTopTutorCount = topTutorPayments.filter(
     (tp) => tp.expires_at && new Date(tp.expires_at) > new Date()
+  ).length;
+
+  const activeSubscriptionsCount = subscriptions.filter(
+    (sub) => sub.expires_at && new Date(sub.expires_at) > new Date()
   ).length;
 
   const updateEnquiryStatus = async (enquiryId, status) => {
@@ -380,7 +402,7 @@ function AdminConsole({ user, profile }) {
 
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
           {/* Summary Stats (Clickable) */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
             <button
               type="button"
               onClick={() => {
@@ -453,6 +475,23 @@ function AdminConsole({ user, profile }) {
               </p>
               <p className="text-[11px] text-amber-700 mt-0.5">
                 {topTutorPayments.length} total paid
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSubscriptionsPage(1);
+                scrollToSection('admin-subscriptions-section');
+              }}
+              className="text-left bg-gradient-to-br from-emerald-50 to-white rounded-2xl border border-emerald-300 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-emerald-800 uppercase">Subscriptions</p>
+              <p className="text-2xl font-extrabold text-emerald-950 mt-1">
+                {activeSubscriptionsCount}
+              </p>
+              <p className="text-[11px] text-emerald-700 mt-0.5">
+                {subscriptions.length} total paid
               </p>
             </button>
           </div>
@@ -738,6 +777,112 @@ function AdminConsole({ user, profile }) {
                   totalItems={topTutorPayments.length}
                   perPage={ITEMS_PER_PAGE}
                   onPageChange={setTopTutorsPage}
+                />
+              </section>
+
+              {/* Monthly Unlimited Access Subscriptions (Paginated: 10 per page) */}
+              <section
+                id="admin-subscriptions-section"
+                className="bg-white rounded-2xl border border-emerald-200 p-6 scroll-mt-20"
+              >
+                <div className="mb-5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Monthly Subscriptions ({subscriptions.length})
+                    </h2>
+                    <span className="inline-flex items-center rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold">
+                      GH₵250/mo
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Parents, students, and users with Unlimited Access subscriptions, including start and expiry dates.
+                  </p>
+                </div>
+
+                {paginatedSubscriptions.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No monthly subscriptions yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">Subscriber</th>
+                          <th className="py-2.5 pr-4">Role</th>
+                          <th className="py-2.5 pr-4">Amount</th>
+                          <th className="py-2.5 pr-4">Start Date</th>
+                          <th className="py-2.5 pr-4">Expires On</th>
+                          <th className="py-2.5 pr-4">Reference</th>
+                          <th className="py-2.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedSubscriptions.map((sub) => {
+                          const isActive =
+                            sub.expires_at && new Date(sub.expires_at) > new Date();
+                          const startDate = sub.starts_at || sub.created_at;
+                          return (
+                            <tr key={sub.id} className="hover:bg-emerald-50/30">
+                              <td className="py-3 pr-4">
+                                <p className="font-semibold text-slate-900">
+                                  {sub.profile?.full_name || 'Unnamed User'}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {sub.profile?.email || '—'}
+                                </p>
+                              </td>
+                              <td className="py-3 pr-4 capitalize text-slate-700">
+                                {sub.profile?.role || '—'}
+                              </td>
+                              <td className="py-3 pr-4 font-semibold text-slate-900 whitespace-nowrap">
+                                GH₵{Number(sub.amount_ghs || 250).toFixed(0)}
+                              </td>
+                              <td className="py-3 pr-4 text-slate-700 whitespace-nowrap">
+                                {startDate
+                                  ? new Date(startDate).toLocaleDateString('en-GB', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })
+                                  : '—'}
+                              </td>
+                              <td className="py-3 pr-4 text-slate-700 whitespace-nowrap">
+                                {sub.expires_at
+                                  ? new Date(sub.expires_at).toLocaleDateString('en-GB', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })
+                                  : '—'}
+                              </td>
+                              <td className="py-3 pr-4 text-xs font-mono text-slate-500">
+                                {sub.paystack_reference || '—'}
+                              </td>
+                              <td className="py-3">
+                                <span
+                                  className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                                    isActive
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {isActive ? 'Active' : 'Expired'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={subscriptionsPage}
+                  totalItems={subscriptions.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setSubscriptionsPage}
                 />
               </section>
 
