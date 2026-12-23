@@ -67,6 +67,7 @@ export default function Home() {
   const router = useRouter();
   const [subjectQuery, setSubjectQuery] = useState('');
   const [locationQuery, setLocationQuery] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Enquiries & Complaints form state
   const [enquiryForm, setEnquiryForm] = useState({
@@ -177,56 +178,76 @@ export default function Home() {
             <div className="flex items-center gap-2 sm:gap-3">
               <Link
                 href="/login"
-                className="inline-flex text-sm font-semibold text-slate-700 hover:text-slate-900 px-2.5 sm:px-3 py-2 transition whitespace-nowrap"
+                className="hidden md:inline-flex text-sm font-semibold text-slate-700 hover:text-slate-900 px-2.5 sm:px-3 py-2 transition whitespace-nowrap"
               >
                 Log in
               </Link>
               <Link
                 href="/register"
-                className="inline-flex items-center justify-center rounded-full bg-slate-900 px-3.5 sm:px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800 hover:-translate-y-0.5 transition-all whitespace-nowrap"
+                className="hidden md:inline-flex items-center justify-center rounded-full bg-slate-900 px-3.5 sm:px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800 hover:-translate-y-0.5 transition-all whitespace-nowrap"
               >
                 Get Started
               </Link>
+
+              {/* Mobile Hamburger Menu Button (3 horizontal lines) */}
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-label="Toggle navigation menu"
+                aria-expanded={mobileMenuOpen}
+                className="md:hidden inline-flex items-center justify-center p-2 rounded-xl text-slate-700 hover:bg-slate-200/70 transition"
+              >
+                {mobileMenuOpen ? (
+                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                ) : (
+                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                )}
+              </button>
             </div>
           </div>
 
-          {/* Mobile Breadcrumbs */}
-          <nav
-            aria-label="Mobile breadcrumb"
-            className="md:hidden border-t border-slate-200/70 bg-white/80 backdrop-blur-sm"
-          >
-            <ol className="max-w-7xl mx-auto px-4 py-2.5 flex items-center justify-center gap-2 text-xs font-medium text-slate-600">
-              <li>
-                <Link href="/" className="font-semibold text-emerald-700 hover:text-emerald-800">
+          {/* Mobile Dropdown Menu */}
+          {mobileMenuOpen && (
+            <nav
+              aria-label="Mobile navigation"
+              className="md:hidden border-t border-slate-200/70 bg-white shadow-lg"
+            >
+              <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col gap-1 text-sm font-semibold text-slate-700">
+                <Link
+                  href="/"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 rounded-xl text-emerald-700 bg-emerald-50/70 hover:bg-emerald-50 transition"
+                >
                   Home
                 </Link>
-              </li>
-              <li aria-hidden="true" className="text-slate-300">
-                /
-              </li>
-              <li>
-                <Link href="/login" className="hover:text-slate-900 transition">
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 rounded-xl hover:bg-slate-100 transition"
+                >
                   Login
                 </Link>
-              </li>
-              <li aria-hidden="true" className="text-slate-300">
-                /
-              </li>
-              <li>
-                <Link href="/register" className="hover:text-slate-900 transition">
+                <Link
+                  href="/register"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 rounded-xl hover:bg-slate-100 transition"
+                >
                   Register
                 </Link>
-              </li>
-              <li aria-hidden="true" className="text-slate-300">
-                /
-              </li>
-              <li>
-                <a href="#contact" className="hover:text-slate-900 transition">
+                <a
+                  href="#contact"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 rounded-xl hover:bg-slate-100 transition"
+                >
                   Contact
                 </a>
-              </li>
-            </ol>
-          </nav>
+              </div>
+            </nav>
+          )}
         </header>
 
         {/* Split Hero Section with Visuals & Subtle Motion */}
