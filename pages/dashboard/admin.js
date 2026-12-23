@@ -75,13 +75,10 @@ function AdminConsole({ user, profile }) {
 
   const [tutorSearch, setTutorSearch] = useState('');
   const [tutorStatusFilter, setTutorStatusFilter] = useState('all');
+  const [tutorIdFilter, setTutorIdFilter] = useState('all');
   const [tutorsPage, setTutorsPage] = useState(1);
 
   const [bookingsPage, setBookingsPage] = useState(1);
-
-  // State for delete user confirmation modal
-  const [userToDelete, setUserToDelete] = useState(null);
-  const [deletingUser, setDeletingUser] = useState(false);
 
   // State for viewing tutor ID card modal
   const [viewingIdTutor, setViewingIdTutor] = useState(null);
@@ -180,7 +177,7 @@ function AdminConsole({ user, profile }) {
 
   useEffect(() => {
     setTutorsPage(1);
-  }, [tutorSearch, tutorStatusFilter]);
+  }, [tutorSearch, tutorStatusFilter, tutorIdFilter]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -205,17 +202,25 @@ function AdminConsole({ user, profile }) {
       ) {
         return false;
       }
+      if (tutorIdFilter === 'uploaded' && !t.id_card_url) {
+        return false;
+      }
+      if (tutorIdFilter === 'missing' && t.id_card_url) {
+        return false;
+      }
       if (!q) return true;
       const name = t.profile?.full_name || '';
       const email = t.profile?.email || '';
       const headline = t.headline || '';
+      const idNumber = t.id_card_number || '';
       return (
         name.toLowerCase().includes(q) ||
         email.toLowerCase().includes(q) ||
-        headline.toLowerCase().includes(q)
+        headline.toLowerCase().includes(q) ||
+        idNumber.toLowerCase().includes(q)
       );
     });
-  }, [tutors, tutorSearch, tutorStatusFilter]);
+  }, [tutors, tutorSearch, tutorStatusFilter, tutorIdFilter]);
 
   const paginatedUsers = filteredUsers.slice(
     (usersPage - 1) * ITEMS_PER_PAGE,
@@ -255,33 +260,6 @@ function AdminConsole({ user, profile }) {
         nextActive ? 'active' : 'suspended'
       }.`
     );
-  };
-
-  const confirmDeleteUser = async () => {
-    if (!userToDelete) return;
-    setDeletingUser(true);
-    setMessage('');
-    setError('');
-
-    const { error: deleteErr } = await supabase
-      .from('profiles')
-      .delete()
-      .eq('id', userToDelete.id);
-
-    setDeletingUser(false);
-
-    if (deleteErr) {
-      setError(deleteErr.message || 'Could not delete user.');
-      setUserToDelete(null);
-      return;
-    }
-
-    setUsers((prev) => prev.filter((u) => u.id !== userToDelete.id));
-    setTutors((prev) => prev.filter((t) => t.id !== userToDelete.id));
-    setMessage(
-      `User "${userToDelete.full_name || userToDelete.email}" has been deleted.`
-    );
-    setUserToDelete(null);
   };
 
   const updateTutorVerification = async (tutorId, verification_status) => {
@@ -363,6 +341,7 @@ function AdminConsole({ user, profile }) {
               type="button"
               onClick={() => {
                 setTutorStatusFilter('all');
+                setTutorIdFilter('all');
                 setTutorSearch('');
                 setTutorsPage(1);
                 scrollToSection('admin-tutors-section');
@@ -377,6 +356,7 @@ function AdminConsole({ user, profile }) {
               type="button"
               onClick={() => {
                 setTutorStatusFilter('verified');
+                setTutorIdFilter('all');
                 setTutorSearch('');
                 setTutorsPage(1);
                 scrollToSection('admin-tutors-section');
@@ -430,7 +410,7 @@ function AdminConsole({ user, profile }) {
                       Tutor Verifications ({filteredTutors.length})
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Approve or reject tutors before showing the Verified badge.
+                      Review uploaded ID cards, approve or reject tutors before showing the Verified badge.
                     </p>
                   </div>
 
@@ -439,7 +419,7 @@ function AdminConsole({ user, profile }) {
                       type="text"
                       value={tutorSearch}
                       onChange={(e) => setTutorSearch(e.target.value)}
-                      placeholder="Search tutor..."
+                      placeholder="Search tutor or ID..."
                       className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-600"
                     />
                     <select
@@ -452,6 +432,15 @@ function AdminConsole({ user, profile }) {
                       <option value="unverified">Unverified</option>
                       <option value="verified">Verified</option>
                       <option value="rejected">Rejected</option>
+                    </select>
+                    <select
+                      value={tutorIdFilter}
+                      onChange={(e) => setTutorIdFilter(e.target.value)}
+                      className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                    >
+                      <option value="all">All ID cards</option>
+                      <option value="uploaded">ID Uploaded</option>
+                      <option value="missing">No ID Uploaded</option>
                     </select>
                   </div>
                 </div>
@@ -466,9 +455,8 @@ function AdminConsole({ user, profile }) {
                       <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
                         <tr>
                           <th className="py-2.5 pr-4">Tutor</th>
+                          <th className="py-2.5 pr-4">Headline</th>
                           <th className="py-2.5 pr-4">ID Details</th>
-                          <th className="py-2.5 pr-4">Rate</th>
-                          <th className="py-2.5 pr-4">Published</th>
                           <th className="py-2.5 pr-4">Status</th>
                           <th className="py-2.5 text-right">Actions</th>
                         </tr>
@@ -483,58 +471,49 @@ function AdminConsole({ user, profile }) {
                                   {t.profile?.full_name || 'Unnamed Tutor'}
                                 </p>
                                 <p className="text-xs text-slate-500">
-                                  {t.profile?.email || 'No email'}
+                                  {t.profile?.email || '—'}
                                 </p>
                               </td>
-                              <td className="py-3 pr-4 text-xs text-slate-600">
+                              <td className="py-3 pr-4 text-slate-700">
+                                {t.headline || '—'}
+                              </td>
+                              <td className="py-3 pr-4">
                                 {t.id_card_type || t.id_card_number || t.id_card_url ? (
                                   <div className="space-y-0.5">
-                                    <p className="font-semibold text-slate-800">
-                                      {t.id_card_type || 'ID Submitted'}
+                                    <p className="text-xs font-semibold text-slate-800">
+                                      {t.id_card_type || 'ID Card'}
                                     </p>
-                                    {t.id_card_number && (
-                                      <p className="text-slate-500 font-mono text-[11px]">
-                                        {t.id_card_number}
-                                      </p>
-                                    )}
-                                    {t.id_card_url && (
+                                    <p className="text-[11px] font-mono text-slate-500">
+                                      {t.id_card_number || 'No number'}
+                                    </p>
+                                    {t.id_card_url ? (
                                       <button
                                         type="button"
                                         onClick={() => openIdModal(t)}
-                                        className="text-emerald-700 font-semibold hover:underline"
+                                        className="text-[11px] font-semibold text-emerald-700 hover:underline mt-0.5"
                                       >
                                         View ID Photo &rarr;
                                       </button>
+                                    ) : (
+                                      <span className="text-[11px] text-amber-600">
+                                        No photo uploaded
+                                      </span>
                                     )}
                                   </div>
                                 ) : (
-                                  <span className="text-slate-400">Not submitted</span>
+                                  <span className="text-xs text-slate-400">Not submitted</span>
                                 )}
-                              </td>
-                              <td className="py-3 pr-4 whitespace-nowrap">
-                                {t.hourly_rate_ghs != null
-                                  ? `GHS ${Number(t.hourly_rate_ghs).toFixed(0)}`
-                                  : '—'}
-                              </td>
-                              <td className="py-3 pr-4">
-                                <span
-                                  className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                                    t.is_published
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : 'bg-slate-100 text-slate-600'
-                                  }`}
-                                >
-                                  {t.is_published ? 'Yes' : 'Draft'}
-                                </span>
                               </td>
                               <td className="py-3 pr-4">
                                 <span
                                   className={`text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full ${
                                     status === 'verified'
-                                      ? 'bg-emerald-100 text-emerald-800'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : status === 'pending'
+                                      ? 'bg-amber-50 text-amber-700'
                                       : status === 'rejected'
-                                      ? 'bg-red-100 text-red-700'
-                                      : 'bg-amber-100 text-amber-800'
+                                      ? 'bg-red-50 text-red-700'
+                                      : 'bg-slate-100 text-slate-600'
                                   }`}
                                 >
                                   {status}
@@ -545,7 +524,7 @@ function AdminConsole({ user, profile }) {
                                   <button
                                     type="button"
                                     onClick={() => openIdModal(t)}
-                                    className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 transition"
+                                    className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
                                   >
                                     View ID
                                   </button>
@@ -554,7 +533,7 @@ function AdminConsole({ user, profile }) {
                                   <button
                                     type="button"
                                     onClick={() => updateTutorVerification(t.id, 'verified')}
-                                    className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition"
+                                    className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
                                   >
                                     Verify
                                   </button>
@@ -563,7 +542,7 @@ function AdminConsole({ user, profile }) {
                                   <button
                                     type="button"
                                     onClick={() => updateTutorVerification(t.id, 'rejected')}
-                                    className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 transition"
+                                    className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-red-200 text-red-700 hover:bg-red-50"
                                   >
                                     Reject
                                   </button>
@@ -596,7 +575,7 @@ function AdminConsole({ user, profile }) {
                       Users ({filteredUsers.length})
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Search, filter, suspend, or activate accounts.
+                      Manage all registered parents, students, tutors, and admins.
                     </p>
                   </div>
 
@@ -614,10 +593,10 @@ function AdminConsole({ user, profile }) {
                       className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
                     >
                       <option value="all">All roles</option>
-                      <option value="parent">Parents</option>
-                      <option value="student">Students</option>
-                      <option value="tutor">Tutors</option>
-                      <option value="admin">Admins</option>
+                      <option value="parent">Parent</option>
+                      <option value="student">Student</option>
+                      <option value="tutor">Tutor</option>
+                      <option value="admin">Admin</option>
                     </select>
                   </div>
                 </div>
@@ -863,49 +842,6 @@ function AdminConsole({ user, profile }) {
                     Verify Tutor
                   </button>
                 </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Delete User Confirmation Modal */}
-        {userToDelete && (
-          <div
-            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-            onClick={() => !deletingUser && setUserToDelete(null)}
-          >
-            <div
-              className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-6"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h3 className="text-lg font-bold text-slate-900">
-                Delete User?
-              </h3>
-              <p className="text-sm text-slate-600 mt-2">
-                Are you sure you want to delete{' '}
-                <span className="font-semibold text-slate-900">
-                  {userToDelete.full_name || userToDelete.email}
-                </span>
-                ? This action cannot be undone.
-              </p>
-
-              <div className="mt-6 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setUserToDelete(null)}
-                  disabled={deletingUser}
-                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={confirmDeleteUser}
-                  disabled={deletingUser}
-                  className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
-                >
-                  {deletingUser ? 'Deleting...' : 'Yes, Delete'}
-                </button>
               </div>
             </div>
           </div>
