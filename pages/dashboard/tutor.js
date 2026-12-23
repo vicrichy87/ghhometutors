@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Script from 'next/script';
 import { useRouter } from 'next/router';
 import ProtectedRoute from '../../components/ProtectedRoute';
+import EnquiryModal from '../../components/EnquiryModal';
 import { supabase } from '../../lib/supabaseClient';
 
 const TOP_TUTOR_FEE_GHS = 30;
@@ -172,6 +173,7 @@ function TutorWorkspace({ user, profile }) {
   const [bookings, setBookings] = useState([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [showEnquiryModal, setShowEnquiryModal] = useState(false);
 
   useEffect(() => {
     async function loadData() {
@@ -554,6 +556,13 @@ function TutorWorkspace({ user, profile }) {
               GH Home <span className="text-emerald-700">Tutors</span>
             </Link>
             <div className="flex items-center gap-4 text-sm">
+              <button
+                type="button"
+                onClick={() => setShowEnquiryModal(true)}
+                className="text-slate-600 hover:text-emerald-700 font-medium"
+              >
+                Complaints / Enquiries
+              </button>
               <Link href="/tutors" className="text-slate-600 hover:text-slate-900">
                 Public Directory
               </Link>
@@ -1056,6 +1065,13 @@ function TutorWorkspace({ user, profile }) {
             )}
           </section>
         </main>
+
+        <EnquiryModal
+          isOpen={showEnquiryModal}
+          onClose={() => setShowEnquiryModal(false)}
+          user={user}
+          profile={profile}
+        />
       </div>
     </>
   );
