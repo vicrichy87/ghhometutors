@@ -13,6 +13,10 @@ const SUBJECTS = [
   { name: 'ICT & Coding', tag: 'Kids to University', icon: '💻' },
   { name: 'Accounting & Economics', tag: 'SHS / Business', icon: '📊' },
   { name: 'Early Reading & Phonics', tag: 'KG / Lower Primary', icon: '✨' },
+  { name: 'Remedial', tag: 'NOV/DEC & Exam Prep', icon: '📝' },
+  { name: 'Vocational Training', tag: 'Practical & Technical Skills', icon: '🛠️' },
+  { name: 'Islamic Studies', tag: 'All Levels', icon: '☪️' },
+  { name: 'Arabic Language', tag: 'Beginner to Advanced', icon: '📖' },
 ];
 
 const ROLES = [
