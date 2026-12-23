@@ -79,6 +79,44 @@ function AdminConsole({ user, profile }) {
 
   const [bookingsPage, setBookingsPage] = useState(1);
 
+  // State for delete user confirmation modal
+  const [userToDelete, setUserToDelete] = useState(null);
+  const [deletingUser, setDeletingUser] = useState(false);
+
+  // State for viewing tutor ID card modal
+  const [viewingIdTutor, setViewingIdTutor] = useState(null);
+  const [idCardSignedUrl, setIdCardSignedUrl] = useState('');
+  const [loadingIdPhoto, setLoadingIdPhoto] = useState(false);
+  const [idPhotoError, setIdPhotoError] = useState('');
+
+  const openIdModal = async (tutor) => {
+    setViewingIdTutor(tutor);
+    setIdCardSignedUrl('');
+    setIdPhotoError('');
+
+    if (!tutor.id_card_url) return;
+
+    setLoadingIdPhoto(true);
+    try {
+      const { data, error: signErr } = await supabase.storage
+        .from('id-cards')
+        .createSignedUrl(tutor.id_card_url, 300); // valid for 5 minutes
+
+      if (signErr) throw signErr;
+      setIdCardSignedUrl(data?.signedUrl || '');
+    } catch (err) {
+      setIdPhotoError(err.message || 'Could not load ID card photo.');
+    } finally {
+      setLoadingIdPhoto(false);
+    }
+  };
+
+  const closeIdModal = () => {
+    setViewingIdTutor(null);
+    setIdCardSignedUrl('');
+    setIdPhotoError('');
+  };
+
   const scrollToSection = (sectionId) => {
     const el = document.getElementById(sectionId);
     if (el) {
@@ -217,6 +255,33 @@ function AdminConsole({ user, profile }) {
         nextActive ? 'active' : 'suspended'
       }.`
     );
+  };
+
+  const confirmDeleteUser = async () => {
+    if (!userToDelete) return;
+    setDeletingUser(true);
+    setMessage('');
+    setError('');
+
+    const { error: deleteErr } = await supabase
+      .from('profiles')
+      .delete()
+      .eq('id', userToDelete.id);
+
+    setDeletingUser(false);
+
+    if (deleteErr) {
+      setError(deleteErr.message || 'Could not delete user.');
+      setUserToDelete(null);
+      return;
+    }
+
+    setUsers((prev) => prev.filter((u) => u.id !== userToDelete.id));
+    setTutors((prev) => prev.filter((t) => t.id !== userToDelete.id));
+    setMessage(
+      `User "${userToDelete.full_name || userToDelete.email}" has been deleted.`
+    );
+    setUserToDelete(null);
   };
 
   const updateTutorVerification = async (tutorId, verification_status) => {
@@ -383,6 +448,7 @@ function AdminConsole({ user, profile }) {
                       className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
                     >
                       <option value="all">All statuses</option>
+                      <option value="pending">Pending Review</option>
                       <option value="unverified">Unverified</option>
                       <option value="verified">Verified</option>
                       <option value="rejected">Rejected</option>
@@ -400,7 +466,7 @@ function AdminConsole({ user, profile }) {
                       <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
                         <tr>
                           <th className="py-2.5 pr-4">Tutor</th>
-                          <th className="py-2.5 pr-4">Headline</th>
+                          <th className="py-2.5 pr-4">ID Details</th>
                           <th className="py-2.5 pr-4">Rate</th>
                           <th className="py-2.5 pr-4">Published</th>
                           <th className="py-2.5 pr-4">Status</th>
@@ -420,8 +486,30 @@ function AdminConsole({ user, profile }) {
                                   {t.profile?.email || 'No email'}
                                 </p>
                               </td>
-                              <td className="py-3 pr-4 text-slate-600 max-w-xs truncate">
-                                {t.headline || '—'}
+                              <td className="py-3 pr-4 text-xs text-slate-600">
+                                {t.id_card_type || t.id_card_number || t.id_card_url ? (
+                                  <div className="space-y-0.5">
+                                    <p className="font-semibold text-slate-800">
+                                      {t.id_card_type || 'ID Submitted'}
+                                    </p>
+                                    {t.id_card_number && (
+                                      <p className="text-slate-500 font-mono text-[11px]">
+                                        {t.id_card_number}
+                                      </p>
+                                    )}
+                                    {t.id_card_url && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openIdModal(t)}
+                                        className="text-emerald-700 font-semibold hover:underline"
+                                      >
+                                        View ID Photo &rarr;
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400">Not submitted</span>
+                                )}
                               </td>
                               <td className="py-3 pr-4 whitespace-nowrap">
                                 {t.hourly_rate_ghs != null
@@ -453,11 +541,20 @@ function AdminConsole({ user, profile }) {
                                 </span>
                               </td>
                               <td className="py-3 text-right whitespace-nowrap space-x-2">
+                                {t.id_card_url && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openIdModal(t)}
+                                    className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 transition"
+                                  >
+                                    View ID
+                                  </button>
+                                )}
                                 {status !== 'verified' && (
                                   <button
                                     type="button"
                                     onClick={() => updateTutorVerification(t.id, 'verified')}
-                                    className="text-xs font-semibold bg-emerald-700 text-white px-2.5 py-1 rounded-lg hover:bg-emerald-800"
+                                    className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition"
                                   >
                                     Verify
                                   </button>
@@ -466,7 +563,7 @@ function AdminConsole({ user, profile }) {
                                   <button
                                     type="button"
                                     onClick={() => updateTutorVerification(t.id, 'rejected')}
-                                    className="text-xs font-semibold border border-red-200 text-red-700 px-2.5 py-1 rounded-lg hover:bg-red-50"
+                                    className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 transition"
                                   >
                                     Reject
                                   </button>
@@ -475,202 +572,149 @@ function AdminConsole({ user, profile }) {
                             </tr>
                           );
                         })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                <Pagination
-                  currentPage={tutorsPage}
-                  totalItems={filteredTutors.length}
-                  perPage={ITEMS_PER_PAGE}
-                  onPageChange={setTutorsPage}
-                />
-              </section>
-
-              {/* Users List (Paginated: 10 per page) */}
-              <section
-                id="admin-users-section"
-                className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-900">
-                      Users ({filteredUsers.length})
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      View registered accounts and activate or suspend access.
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={userSearch}
-                      onChange={(e) => setUserSearch(e.target.value)}
-                      placeholder="Search name, email, phone..."
-                      className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-600"
-                    />
-                    <select
-                      value={userRoleFilter}
-                      onChange={(e) => setUserRoleFilter(e.target.value)}
-                      className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
-                    >
-                      <option value="all">All roles</option>
-                      <option value="parent">Parent</option>
-                      <option value="student">Student</option>
-                      <option value="tutor">Tutor</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  </div>
-                </div>
-
-                {paginatedUsers.length === 0 ? (
-                  <p className="text-sm text-slate-500 py-6 text-center">
-                    No users match your current filter.
-                  </p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr>
-                          <th className="py-2.5 pr-4">Name</th>
-                          <th className="py-2.5 pr-4">Phone</th>
-                          <th className="py-2.5 pr-4">Role</th>
-                          <th className="py-2.5 pr-4">Location</th>
-                          <th className="py-2.5 pr-4">Status</th>
-                          <th className="py-2.5 text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {paginatedUsers.map((u) => {
-                          const isActive = u.is_active !== false;
-                          return (
-                            <tr key={u.id} className="hover:bg-slate-50/70">
-                              <td className="py-3 pr-4">
-                                <p className="font-semibold text-slate-900">
-                                  {u.full_name || 'Unnamed User'}
-                                </p>
-                                <p className="text-xs text-slate-500">{u.email}</p>
-                              </td>
-                              <td className="py-3 pr-4 text-slate-600 whitespace-nowrap">
-                                {u.phone || '—'}
-                              </td>
-                              <td className="py-3 pr-4 capitalize font-medium text-slate-700">
-                                {u.role}
-                              </td>
-                              <td className="py-3 pr-4 text-slate-600">
-                                {u.location || '—'}
-                              </td>
-                              <td className="py-3 pr-4">
-                                <span
-                                  className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-                                    isActive
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : 'bg-red-50 text-red-700'
-                                  }`}
-                                >
-                                  {isActive ? 'Active' : 'Suspended'}
-                                </span>
-                              </td>
-                              <td className="py-3 text-right whitespace-nowrap">
-                                {u.id !== user.id && (
-                                  <button
-                                    type="button"
-                                    onClick={() => updateUserActive(u)}
-                                    className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition ${
-                                      isActive
-                                        ? 'border-red-200 text-red-700 hover:bg-red-50'
-                                        : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                                    }`}
-                                  >
-                                    {isActive ? 'Suspend' : 'Activate'}
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                <Pagination
-                  currentPage={usersPage}
-                  totalItems={filteredUsers.length}
-                  perPage={ITEMS_PER_PAGE}
-                  onPageChange={setUsersPage}
-                />
-              </section>
-
-              {/* Lesson Requests List (Paginated: 10 per page) */}
-              <section
-                id="admin-bookings-section"
-                className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
-              >
-                <div className="mb-5">
-                  <h2 className="text-lg font-bold text-slate-900">
-                    Lesson Requests ({bookings.length})
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Recent lesson requests submitted by parents and students.
+        {/* View Tutor ID Card Modal */}
+        {viewingIdTutor && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+            onClick={closeIdModal}
+          >
+            <div
+              className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">
+                    ID Verification — {viewingIdTutor.profile?.full_name || 'Tutor'}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {viewingIdTutor.profile?.email || ''}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={closeIdModal}
+                  className="text-slate-400 hover:text-slate-700 text-xl leading-none font-bold px-1"
+                  aria-label="Close"
+                >
+                  ×
+                </button>
+              </div>
 
-                {paginatedBookings.length === 0 ? (
-                  <p className="text-sm text-slate-500 py-6 text-center">
-                    No lesson requests yet.
+              <div className="grid grid-cols-2 gap-3 mb-4 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                <div>
+                  <p className="text-slate-500 font-medium">ID Card Type</p>
+                  <p className="font-bold text-slate-900 mt-0.5">
+                    {viewingIdTutor.id_card_type || 'Not provided'}
                   </p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
-                        <tr>
-                          <th className="py-2.5 pr-4">Subject</th>
-                          <th className="py-2.5 pr-4">Level</th>
-                          <th className="py-2.5 pr-4">Mode</th>
-                          <th className="py-2.5 pr-4">Frequency</th>
-                          <th className="py-2.5 text-right">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {paginatedBookings.map((b) => (
-                          <tr key={b.id} className="hover:bg-slate-50/70">
-                            <td className="py-3 pr-4 font-semibold text-slate-900">
-                              {b.subject || '—'}
-                            </td>
-                            <td className="py-3 pr-4 text-slate-600">
-                              {b.student_level || '—'}
-                            </td>
-                            <td className="py-3 pr-4 capitalize text-slate-600">
-                              {b.preferred_mode || '—'}
-                            </td>
-                            <td className="py-3 pr-4 text-slate-600">
-                              {b.sessions_per_week ? `${b.sessions_per_week}x/week` : '—'}
-                            </td>
-                            <td className="py-3 text-right">
-                              <span className="text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                                {b.status || 'pending'}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                </div>
+                <div>
+                  <p className="text-slate-500 font-medium">ID Card Number</p>
+                  <p className="font-bold text-slate-900 font-mono mt-0.5">
+                    {viewingIdTutor.id_card_number || 'Not provided'}
+                  </p>
+                </div>
+              </div>
 
-                <Pagination
-                  currentPage={bookingsPage}
-                  totalItems={bookings.length}
-                  perPage={ITEMS_PER_PAGE}
-                  onPageChange={setBookingsPage}
-                />
-              </section>
-            </>
-          )}
-        </main>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 min-h-[200px] flex items-center justify-center overflow-hidden p-2">
+                {loadingIdPhoto ? (
+                  <p className="text-xs text-slate-500">Loading ID card photo...</p>
+                ) : idPhotoError ? (
+                  <p className="text-xs text-red-600 text-center px-4">{idPhotoError}</p>
+                ) : idCardSignedUrl ? (
+                  <img
+                    src={idCardSignedUrl}
+                    alt="Tutor ID Card"
+                    className="max-h-72 w-auto rounded-lg object-contain"
+                  />
+                ) : (
+                  <p className="text-xs text-slate-500">No ID card photo uploaded.</p>
+                )}
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold capitalize text-slate-600">
+                  Current Status:{' '}
+                  <span className="text-slate-900">
+                    {viewingIdTutor.verification_status || 'unverified'}
+                  </span>
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={closeIdModal}
+                    className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateTutorVerification(viewingIdTutor.id, 'rejected');
+                      closeIdModal();
+                    }}
+                    className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateTutorVerification(viewingIdTutor.id, 'verified');
+                      closeIdModal();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
+                  >
+                    Verify Tutor
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Delete User Confirmation Modal */}
+        {userToDelete && (
+          <div
+            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+            onClick={() => !deletingUser && setUserToDelete(null)}
+          >
+            <div
+              className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="text-lg font-bold text-slate-900">
+                Delete User?
+              </h3>
+              <p className="text-sm text-slate-600 mt-2">
+                Are you sure you want to delete{' '}
+                <span className="font-semibold text-slate-900">
+                  {userToDelete.full_name || userToDelete.email}
+                </span>
+                ? This action cannot be undone.
+              </p>
+
+              <div className="mt-6 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUserToDelete(null)}
+                  disabled={deletingUser}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmDeleteUser}
+                  disabled={deletingUser}
+                  className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
+                >
+                  {deletingUser ? 'Deleting...' : 'Yes, Delete'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
