@@ -174,7 +174,104 @@ export default function Register() {
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 bg-white focus:outline-none focus:border-emerald-600"
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="sex"
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  Sex
+                </label>
+                <select
+                  id="sex"
+                  required
+                  value={sex}
+                  onChange={(e) => setSex(e.target.value)}
+                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 bg-white focus:outline-none focus:border-emerald-600"
+                >
+                  <option value="">Select sex</option>
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="dob"
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  Date of Birth
+                </label>
+                <input
+                  id="dob"
+                  type="date"
+                  required
+                  value={dateOfBirth}
+                  onChange={(e) => setDateOfBirth(e.target.value)}
+                  max={new Date().toISOString().split('T')[0]}
+                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 bg-white focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+            </div>
+
+            <input
+              type="email"
+              placeholder="Email Address"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 bg-white focus:outline-none focus:border-emerald-600"
+            />
+            <input
+              type="tel"
+              placeholder="Phone / WhatsApp (e.g. 0240000000)"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 bg-white focus:outline-none focus:border-emerald-600"
+            />
+
+            <div>
+              <label
+                htmlFor="city"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                City
+              </label>
+              <select
+                id="city"
+                required
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 bg-white focus:outline-none focus:border-emerald-600"
+              >
+                {GHANA_CITIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <input
+              type="text"
+              placeholder="Address or Nearest Landmark (e.g. Near A&C Mall)"
+              required
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 bg-white focus:outline-none focus:border-emerald-600"
+            />
+
+            <input
+              type="password"
+              placeholder="Password (min. 6 characters)"
+              minLength={6}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 bg-white focus:outline-none focus:border-emerald-600"
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
