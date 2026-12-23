@@ -459,9 +459,9 @@ export default function Register() {
               type="button"
               onClick={handleContinueFree}
               disabled={payingTopTutor}
-              className="mt-5 w-full rounded-xl border border-slate-300 bg-white text-slate-800 py-2.5 px-4 text-sm font-semibold hover:bg-slate-50 transition disabled:opacity-50"
+              className="mt-5 w-full rounded-xl bg-emerald-700 text-white py-3 px-4 text-sm font-bold shadow-md shadow-emerald-700/20 hover:bg-emerald-800 hover:-translate-y-0.5 transition-all disabled:opacity-50"
             >
-              Continue for Free
+              Continue for Free &rarr;
             </button>
 
             <div className="mt-4 rounded-xl border border-amber-300 bg-gradient-to-br from-amber-50 to-white p-4">
