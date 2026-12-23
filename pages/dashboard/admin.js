@@ -64,6 +64,7 @@ function AdminConsole({ user, profile }) {
   const [users, setUsers] = useState([]);
   const [tutors, setTutors] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [topTutorPayments, setTopTutorPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -79,6 +80,7 @@ function AdminConsole({ user, profile }) {
   const [tutorsPage, setTutorsPage] = useState(1);
 
   const [bookingsPage, setBookingsPage] = useState(1);
+  const [topTutorsPage, setTopTutorsPage] = useState(1);
 
   // State for viewing tutor ID card modal
   const [viewingIdTutor, setViewingIdTutor] = useState(null);
@@ -127,21 +129,29 @@ function AdminConsole({ user, profile }) {
       setError('');
 
       try {
-        const [{ data: profileRows, error: pErr }, { data: tutorRows, error: tErr }, { data: bookingRows }] =
-          await Promise.all([
-            supabase
-              .from('profiles')
-              .select('*')
-              .order('created_at', { ascending: false }),
-            supabase
-              .from('tutor_profiles')
-              .select('*')
-              .order('updated_at', { ascending: false }),
-            supabase
-              .from('booking_requests')
-              .select('*')
-              .order('created_at', { ascending: false }),
-          ]);
+        const [
+          { data: profileRows, error: pErr },
+          { data: tutorRows, error: tErr },
+          { data: bookingRows },
+          { data: topPaymentRows },
+        ] = await Promise.all([
+          supabase
+            .from('profiles')
+            .select('*')
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('tutor_profiles')
+            .select('*')
+            .order('updated_at', { ascending: false }),
+          supabase
+            .from('booking_requests')
+            .select('*')
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('top_tutor_payments')
+            .select('*')
+            .order('created_at', { ascending: false }),
+        ]);
 
         if (pErr) throw pErr;
         if (tErr) throw tErr;
@@ -157,9 +167,15 @@ function AdminConsole({ user, profile }) {
           profile: profileMap[t.id] || null,
         }));
 
+        const enrichedTopPayments = (topPaymentRows || []).map((tp) => ({
+          ...tp,
+          profile: profileMap[tp.tutor_id] || null,
+        }));
+
         setUsers(profileList);
         setTutors(enrichedTutors);
         setBookings(bookingRows || []);
+        setTopTutorPayments(enrichedTopPayments);
       } catch (err) {
         setError(err.message || 'Could not load admin data.');
       } finally {
@@ -236,6 +252,15 @@ function AdminConsole({ user, profile }) {
     (bookingsPage - 1) * ITEMS_PER_PAGE,
     bookingsPage * ITEMS_PER_PAGE
   );
+
+  const paginatedTopTutorPayments = topTutorPayments.slice(
+    (topTutorsPage - 1) * ITEMS_PER_PAGE,
+    topTutorsPage * ITEMS_PER_PAGE
+  );
+
+  const activeTopTutorCount = topTutorPayments.filter(
+    (tp) => tp.expires_at && new Date(tp.expires_at) > new Date()
+  ).length;
 
   const updateUserActive = async (targetUser) => {
     setMessage('');
@@ -322,7 +347,7 @@ function AdminConsole({ user, profile }) {
 
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
           {/* Summary Stats (Clickable) */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <button
               type="button"
               onClick={() => {
@@ -379,6 +404,23 @@ function AdminConsole({ user, profile }) {
             >
               <p className="text-xs font-semibold text-slate-500 uppercase">Lesson Requests</p>
               <p className="text-2xl font-extrabold text-slate-900 mt-1">{bookings.length}</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTopTutorsPage(1);
+                scrollToSection('admin-top-tutors-section');
+              }}
+              className="text-left bg-gradient-to-br from-amber-50 to-white rounded-2xl border border-amber-300 p-5 hover:border-amber-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-amber-800 uppercase">★ Top Tutors</p>
+              <p className="text-2xl font-extrabold text-amber-950 mt-1">
+                {activeTopTutorCount}
+              </p>
+              <p className="text-[11px] text-amber-700 mt-0.5">
+                {topTutorPayments.length} total paid
+              </p>
             </button>
           </div>
 
@@ -561,6 +603,108 @@ function AdminConsole({ user, profile }) {
                   totalItems={filteredTutors.length}
                   perPage={ITEMS_PER_PAGE}
                   onPageChange={setTutorsPage}
+                />
+              </section>
+
+              {/* Top Tutor Paid Badge Payments (Paginated: 10 per page) */}
+              <section
+                id="admin-top-tutors-section"
+                className="bg-white rounded-2xl border border-amber-200 p-6 scroll-mt-20"
+              >
+                <div className="mb-5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Top Tutor Badge Payments ({topTutorPayments.length})
+                    </h2>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 text-amber-900 border border-amber-300 px-2 py-0.5 text-[11px] font-bold">
+                      ★ Paid
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Tutors who paid GH₵30/month for the Top Tutor badge, with payment and expiry dates.
+                  </p>
+                </div>
+
+                {paginatedTopTutorPayments.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No Top Tutor badge payments yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">Tutor</th>
+                          <th className="py-2.5 pr-4">Amount</th>
+                          <th className="py-2.5 pr-4">Payment Date</th>
+                          <th className="py-2.5 pr-4">Expires On</th>
+                          <th className="py-2.5 pr-4">Reference</th>
+                          <th className="py-2.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedTopTutorPayments.map((tp) => {
+                          const isActive =
+                            tp.expires_at && new Date(tp.expires_at) > new Date();
+                          const paidDate = tp.starts_at || tp.created_at;
+                          return (
+                            <tr key={tp.id} className="hover:bg-amber-50/30">
+                              <td className="py-3 pr-4">
+                                <p className="font-semibold text-slate-900">
+                                  {tp.profile?.full_name || 'Unnamed Tutor'}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {tp.profile?.email || '—'}
+                                </p>
+                              </td>
+                              <td className="py-3 pr-4 font-semibold text-slate-900 whitespace-nowrap">
+                                GH₵{Number(tp.amount_ghs || 30).toFixed(0)}
+                              </td>
+                              <td className="py-3 pr-4 text-slate-700 whitespace-nowrap">
+                                {paidDate
+                                  ? new Date(paidDate).toLocaleDateString('en-GB', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })
+                                  : '—'}
+                              </td>
+                              <td className="py-3 pr-4 text-slate-700 whitespace-nowrap">
+                                {tp.expires_at
+                                  ? new Date(tp.expires_at).toLocaleDateString('en-GB', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })
+                                  : '—'}
+                              </td>
+                              <td className="py-3 pr-4 text-xs font-mono text-slate-500">
+                                {tp.paystack_reference || '—'}
+                              </td>
+                              <td className="py-3">
+                                <span
+                                  className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                                    isActive
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {isActive ? 'Active' : 'Expired'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={topTutorsPage}
+                  totalItems={topTutorPayments.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setTopTutorsPage}
                 />
               </section>
 
