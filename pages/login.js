@@ -141,15 +141,6 @@ export default function Login() {
               onChange={(e) => setPassword(e.target.value)}
               className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 bg-white focus:outline-none focus:border-emerald-600"
             />
-            <input
-              type="password"
-              placeholder="Password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
-            />
 
             <button
               type="submit"
