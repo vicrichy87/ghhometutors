@@ -6,6 +6,7 @@ import Script from 'next/script';
 import { supabase } from '../../lib/supabaseClient';
 
 const UNLOCK_FEE_GHS = 50;
+const MONTHLY_FEE_GHS = 250;
 
 export default function TutorDetailPage() {
   const router = useRouter();
@@ -20,6 +21,7 @@ export default function TutorDetailPage() {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [contact, setContact] = useState({ phone: '', email: '' });
   const [paying, setPaying] = useState(false);
+  const [payingPlan, setPayingPlan] = useState(null); // 'single' | 'monthly'
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -98,7 +100,7 @@ export default function TutorDetailPage() {
     loadTutorAndAccess();
   }, [id]);
 
-  const handlePayToUnlock = () => {
+  const handlePayToUnlock = (plan = 'single') => {
     setError('');
     setMessage('');
 
@@ -126,24 +128,48 @@ export default function TutorDetailPage() {
       return;
     }
 
-    setPaying(true);
+    const isMonthly = plan === 'monthly';
+    const amountGhs = isMonthly ? MONTHLY_FEE_GHS : UNLOCK_FEE_GHS;
+    const reference = `${isMonthly ? 'GHT-SUB' : 'GHT'}-${Date.now()}-${Math.floor(
+      Math.random() * 100000
+    )}`;
 
-    const reference = `GHT-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+    setPaying(true);
+    setPayingPlan(plan);
 
     const recordUnlockAndReveal = async (paystackRef) => {
       try {
-        // Record the unlock in Supabase
-        const { error: insertError } = await supabase
-          .from('contact_unlocks')
-          .insert({
-            user_id: sessionUser.id,
-            tutor_id: id,
-            paystack_reference: paystackRef,
-            amount_ghs: UNLOCK_FEE_GHS,
-          });
+        if (isMonthly) {
+          const startsAt = new Date();
+          const expiresAt = new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-        if (insertError && insertError.code !== '23505') {
-          throw insertError;
+          const { error: subError } = await supabase
+            .from('monthly_subscriptions')
+            .insert({
+              user_id: sessionUser.id,
+              paystack_reference: paystackRef,
+              amount_ghs: MONTHLY_FEE_GHS,
+              starts_at: startsAt.toISOString(),
+              expires_at: expiresAt.toISOString(),
+            });
+
+          if (subError && subError.code !== '23505') {
+            throw subError;
+          }
+        } else {
+          // Record the single tutor unlock in Supabase
+          const { error: insertError } = await supabase
+            .from('contact_unlocks')
+            .insert({
+              user_id: sessionUser.id,
+              tutor_id: id,
+              paystack_reference: paystackRef,
+              amount_ghs: UNLOCK_FEE_GHS,
+            });
+
+          if (insertError && insertError.code !== '23505') {
+            throw insertError;
+          }
         }
 
         // Fetch the newly unlocked contact details
@@ -161,7 +187,9 @@ export default function TutorDetailPage() {
           });
           setIsUnlocked(true);
           setMessage(
-            'Payment successful! You can now view this tutor’s phone number and email.'
+            isMonthly
+              ? 'Payment successful! Your 30-day Unlimited Access is active — you can now view all tutors’ phone numbers and emails.'
+              : 'Payment successful! You can now view this tutor’s phone number and email.'
           );
         }
       } catch (err) {
@@ -172,6 +200,7 @@ export default function TutorDetailPage() {
         );
       } finally {
         setPaying(false);
+        setPayingPlan(null);
       }
     };
 
@@ -179,7 +208,7 @@ export default function TutorDetailPage() {
       const handler = window.PaystackPop.setup({
         key: publicKey,
         email: customerEmail,
-        amount: UNLOCK_FEE_GHS * 100, // Paystack expects amount in pesewas
+        amount: amountGhs * 100, // Paystack expects amount in pesewas
         currency: 'GHS',
         ref: reference,
         metadata: {
@@ -190,9 +219,16 @@ export default function TutorDetailPage() {
               value: String(id),
             },
             {
+              display_name: 'Plan',
+              variable_name: 'plan',
+              value: isMonthly ? 'monthly_unlimited' : 'single_tutor',
+            },
+            {
               display_name: 'Purpose',
               variable_name: 'purpose',
-              value: 'Unlock Tutor Contact Details',
+              value: isMonthly
+                ? 'Monthly Unlimited Tutor Contact Access'
+                : 'Unlock Tutor Contact Details',
             },
           ],
         },
@@ -201,6 +237,7 @@ export default function TutorDetailPage() {
         },
         onClose: function () {
           setPaying(false);
+          setPayingPlan(null);
         },
       });
 
@@ -208,6 +245,7 @@ export default function TutorDetailPage() {
     } catch (err) {
       setError(err.message || 'Could not open payment window. Please try again.');
       setPaying(false);
+      setPayingPlan(null);
     }
   };
 
@@ -390,7 +428,7 @@ export default function TutorDetailPage() {
             <p className="text-xs text-slate-500 mb-5">
               {isUnlocked
                 ? 'Unlocked! You can reach out to this tutor directly.'
-                : `Pay a one-time fee of GH₵${UNLOCK_FEE_GHS} to unlock this tutor’s phone number and email address.`}
+                : `Pay GH₵${UNLOCK_FEE_GHS} to unlock this tutor, or GH₵${MONTHLY_FEE_GHS}/month for unlimited viewing of all tutor emails and phone numbers.`}
             </p>
 
             {isUnlocked ? (
@@ -438,27 +476,65 @@ export default function TutorDetailPage() {
                 </div>
 
                 {/* Paywall Overlay */}
-                <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-5 border-t border-slate-200">
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">
-                      Contact Locked • GH₵{UNLOCK_FEE_GHS}
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      Secure instant payment via Mobile Money or Card (Paystack).
-                    </p>
+                <div className="mt-5 pt-5 border-t border-slate-200 space-y-4">
+                  <p className="text-xs text-slate-600">
+                    Secure instant payment via Mobile Money or Card (Paystack).
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Single Tutor Option */}
+                    <div className="rounded-xl bg-white border border-slate-200 p-4 flex flex-col justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-bold text-slate-900">
+                          Single Tutor • GH₵{UNLOCK_FEE_GHS}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          One-time unlock for this tutor’s phone &amp; email.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handlePayToUnlock('single')}
+                        disabled={paying}
+                        className="w-full bg-slate-900 text-white px-4 py-2.5 rounded-xl text-xs font-semibold hover:bg-slate-800 transition disabled:opacity-50"
+                      >
+                        {paying && payingPlan === 'single'
+                          ? 'Processing...'
+                          : sessionUser
+                          ? `Pay GH₵${UNLOCK_FEE_GHS} (This Tutor)`
+                          : `Log in & Pay GH₵${UNLOCK_FEE_GHS}`}
+                      </button>
+                    </div>
+
+                    {/* Monthly Unlimited Option */}
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-4 flex flex-col justify-between gap-3">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-bold text-emerald-950">
+                            Unlimited • GH₵{MONTHLY_FEE_GHS}/mo
+                          </p>
+                          <span className="text-[10px] font-bold uppercase bg-emerald-700 text-white px-2 py-0.5 rounded-full">
+                            Best Value
+                          </span>
+                        </div>
+                        <p className="text-xs text-emerald-800 mt-0.5">
+                          Unlimited viewing of ALL tutor emails &amp; phone numbers for 30 days.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handlePayToUnlock('monthly')}
+                        disabled={paying}
+                        className="w-full bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold hover:bg-emerald-800 transition disabled:opacity-50"
+                      >
+                        {paying && payingPlan === 'monthly'
+                          ? 'Processing...'
+                          : sessionUser
+                          ? `Pay GH₵${MONTHLY_FEE_GHS}/month`
+                          : `Log in & Pay GH₵${MONTHLY_FEE_GHS}/mo`}
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handlePayToUnlock}
-                    disabled={paying}
-                    className="bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 transition disabled:opacity-50 shrink-0"
-                  >
-                    {paying
-                      ? 'Processing...'
-                      : sessionUser
-                      ? `Pay GH₵${UNLOCK_FEE_GHS} to Unlock`
-                      : `Log in & Pay GH₵${UNLOCK_FEE_GHS}`}
-                  </button>
                 </div>
               </div>
             )}
