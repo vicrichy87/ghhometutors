@@ -178,7 +178,6 @@ function TutorWorkspace({ user, profile }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [showEnquiryModal, setShowEnquiryModal] = useState(false);
-  const [showTopTutorAd, setShowTopTutorAd] = useState(false);
 
   useEffect(() => {
     async function loadData() {
@@ -218,24 +217,6 @@ function TutorWorkspace({ user, profile }) {
 
     loadData();
   }, [user.id]);
-
-  // Show the Top Tutor Boost advert modal 5 seconds after login if not already active
-  useEffect(() => {
-    const isActive =
-      tutorProfile.top_tutor_expires_at &&
-      new Date(tutorProfile.top_tutor_expires_at) > new Date();
-
-    if (isActive) {
-      setShowTopTutorAd(false);
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      setShowTopTutorAd(true);
-    }, 5000);
-
-    return () => clearTimeout(timer);
-  }, [tutorProfile.top_tutor_expires_at]);
 
   const handleAvatarUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -1186,61 +1167,6 @@ function TutorWorkspace({ user, profile }) {
           user={user}
           profile={profile}
         />
-
-        {/* Catchy Top Tutor Boost Advert Modal */}
-        {showTopTutorAd && !hasActiveTopTutor && (
-          <div
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-            onClick={() => setShowTopTutorAd(false)}
-          >
-            <div
-              className="relative bg-white rounded-2xl border-2 border-amber-400 shadow-2xl shadow-amber-500/30 ring-4 ring-amber-300/40 max-w-md w-full p-6 text-center animate-[pulse_2.5s_ease-in-out_infinite] hover:animate-none"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                onClick={() => setShowTopTutorAd(false)}
-                className="absolute top-3 right-3 text-slate-400 hover:text-slate-700 text-xl leading-none font-bold px-2 py-1"
-                aria-label="Close advert"
-              >
-                ×
-              </button>
-
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 text-slate-950 px-3 py-1 text-xs font-extrabold uppercase tracking-wide shadow-sm animate-bounce">
-                ★ Boost Your Profile
-              </span>
-
-              <h2 className="mt-4 text-2xl font-extrabold text-slate-900">
-                Get Seen by 1,000s of Students &amp; Parents!
-              </h2>
-
-              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-                Upgrade to a <span className="font-bold text-slate-900">Top Tutor</span> for
-                just <span className="font-bold text-amber-700">GH₵{TOP_TUTOR_FEE_GHS}/month</span>{' '}
-                to appear <span className="font-semibold text-slate-900">first</span> in search
-                results and the directory with a gold badge.
-              </p>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowTopTutorAd(false);
-                  handleBuyTopTutor();
-                }}
-                disabled={payingTopTutor}
-                className="mt-5 w-full rounded-xl bg-amber-500 text-slate-950 py-3 px-5 text-sm font-extrabold shadow-lg shadow-amber-500/30 hover:bg-amber-400 hover:scale-[1.02] transition-all disabled:opacity-50"
-              >
-                {payingTopTutor
-                  ? 'Opening Paystack...'
-                  : `Pay GH₵${TOP_TUTOR_FEE_GHS} & Become a Top Tutor →`}
-              </button>
-
-              <p className="mt-3 text-[11px] text-slate-400">
-                Click anywhere outside this card to dismiss
-              </p>
-            </div>
-          </div>
-        )}
       </div>
     </>
   );
