@@ -32,10 +32,6 @@ const SUBJECT_OPTIONS = [
   'Creative Arts',
   'Early Reading & Phonics',
   'Twi / Local Languages',
-  'Remedial',
-  'Vocational Training',
-  'Islamic Studies',
-  'Arabic Language',
 ];
 
 const LEVEL_OPTIONS = [
