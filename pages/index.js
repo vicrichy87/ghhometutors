@@ -189,6 +189,44 @@ export default function Home() {
               </Link>
             </div>
           </div>
+
+          {/* Mobile Breadcrumbs */}
+          <nav
+            aria-label="Mobile breadcrumb"
+            className="md:hidden border-t border-slate-200/70 bg-white/80 backdrop-blur-sm"
+          >
+            <ol className="max-w-7xl mx-auto px-4 py-2.5 flex items-center justify-center gap-2 text-xs font-medium text-slate-600">
+              <li>
+                <Link href="/" className="font-semibold text-emerald-700 hover:text-emerald-800">
+                  Home
+                </Link>
+              </li>
+              <li aria-hidden="true" className="text-slate-300">
+                /
+              </li>
+              <li>
+                <Link href="/login" className="hover:text-slate-900 transition">
+                  Login
+                </Link>
+              </li>
+              <li aria-hidden="true" className="text-slate-300">
+                /
+              </li>
+              <li>
+                <Link href="/register" className="hover:text-slate-900 transition">
+                  Register
+                </Link>
+              </li>
+              <li aria-hidden="true" className="text-slate-300">
+                /
+              </li>
+              <li>
+                <a href="#contact" className="hover:text-slate-900 transition">
+                  Contact
+                </a>
+              </li>
+            </ol>
+          </nav>
         </header>
 
         {/* Split Hero Section with Visuals & Subtle Motion */}
