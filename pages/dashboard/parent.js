@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import ProtectedRoute from '../../components/ProtectedRoute';
+import EnquiryModal from '../../components/EnquiryModal';
 import { supabase } from '../../lib/supabaseClient';
 
 function ParentWorkspace({ user, profile }) {
@@ -26,6 +27,7 @@ function ParentWorkspace({ user, profile }) {
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [showEnquiryModal, setShowEnquiryModal] = useState(false);
 
   useEffect(() => {
     async function loadData() {
@@ -291,6 +293,13 @@ function ParentWorkspace({ user, profile }) {
               GH Home <span className="text-emerald-700">Tutors</span>
             </Link>
             <div className="flex items-center gap-4 text-sm">
+              <button
+                type="button"
+                onClick={() => setShowEnquiryModal(true)}
+                className="text-slate-600 hover:text-emerald-700 font-medium"
+              >
+                Complaints / Enquiries
+              </button>
               <Link href="/tutors" className="text-slate-600 hover:text-slate-900">
                 Browse Tutors
               </Link>
@@ -625,6 +634,13 @@ function ParentWorkspace({ user, profile }) {
             </section>
           </div>
         </main>
+
+        <EnquiryModal
+          isOpen={showEnquiryModal}
+          onClose={() => setShowEnquiryModal(false)}
+          user={user}
+          profile={profile}
+        />
       </div>
     </>
   );
