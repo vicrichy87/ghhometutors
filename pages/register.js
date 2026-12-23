@@ -43,6 +43,7 @@ export default function Register() {
   const [city, setCity] = useState('Accra');
   const [address, setAddress] = useState('');
   const [password, setPassword] = useState('');
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [loading, setLoading] = useState(false);
@@ -137,6 +138,12 @@ export default function Register() {
     e.preventDefault();
     setError('');
     setInfo('');
+
+    if (!acceptedPolicies) {
+      setError('Please accept the Privacy Policy and Terms & Conditions to register.');
+      return;
+    }
+
     setLoading(true);
 
     const normalizedPhone = phone.trim();
@@ -402,10 +409,41 @@ export default function Register() {
               className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 bg-white focus:outline-none focus:border-emerald-600"
             />
 
+            <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                required
+                checked={acceptedPolicies}
+                onChange={(e) => setAcceptedPolicies(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 shrink-0"
+              />
+              <span className="leading-relaxed">
+                I have read and agree to the{' '}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-700 font-semibold hover:underline"
+                >
+                  Privacy Policy
+                </Link>{' '}
+                and{' '}
+                <Link
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-700 font-semibold hover:underline"
+                >
+                  Terms &amp; Conditions
+                </Link>
+                .
+              </span>
+            </label>
+
             <button
               type="submit"
-              disabled={loading}
-              className="w-full bg-slate-900 text-white py-3 rounded-xl text-sm font-semibold hover:bg-emerald-800 transition disabled:opacity-50"
+              disabled={loading || !acceptedPolicies}
+              className="w-full bg-slate-900 text-white py-3 rounded-xl text-sm font-semibold hover:bg-emerald-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? 'Creating account...' : `Sign up as ${role}`}
             </button>
