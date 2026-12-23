@@ -123,12 +123,39 @@ export default function TutorsDirectory() {
       if (fetchError) {
         setError(fetchError.message);
       } else {
-        const list = data || [];
-        setTutors(list);
+        let list = data || [];
 
-        // Fetch live ratings from tutor_reviews and compute average per tutor
+        // Ensure we always have top_tutor_expires_at even if public_tutor_directory view wasn't rebuilt
         const tutorIds = list.map((t) => t.id).filter(Boolean);
         if (tutorIds.length > 0) {
+          const hasTopCol = list.some(
+            (t) =>
+              t.top_tutor_expires_at !== undefined ||
+              t.is_top_tutor !== undefined
+          );
+
+          if (!hasTopCol) {
+            const { data: topRows } = await supabase
+              .from('tutor_profiles')
+              .select('id, top_tutor_expires_at')
+              .in('id', tutorIds);
+
+            if (!active) return;
+
+            const topMap = {};
+            (topRows || []).forEach((row) => {
+              topMap[row.id] = row.top_tutor_expires_at;
+            });
+
+            list = list.map((t) => ({
+              ...t,
+              top_tutor_expires_at: topMap[t.id] || null,
+            }));
+          }
+
+          setTutors(list);
+
+          // Fetch live ratings from tutor_reviews and compute average per tutor
           const { data: reviewRows } = await supabase
             .from('tutor_reviews')
             .select('tutor_id, rating')
@@ -145,6 +172,8 @@ export default function TutorsDirectory() {
             statsMap[r.tutor_id].count += 1;
           });
           setRatingStatsById(statsMap);
+        } else {
+          setTutors(list);
         }
       }
       setLoading(false);
