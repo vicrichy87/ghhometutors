@@ -572,6 +572,201 @@ function AdminConsole({ user, profile }) {
                             </tr>
                           );
                         })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={tutorsPage}
+                  totalItems={filteredTutors.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setTutorsPage}
+                />
+              </section>
+
+              {/* Users List (Paginated: 10 per page) */}
+              <section
+                id="admin-users-section"
+                className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Users ({filteredUsers.length})
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Search, filter, suspend, or activate accounts.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={userSearch}
+                      onChange={(e) => setUserSearch(e.target.value)}
+                      placeholder="Search name, email, phone..."
+                      className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-600"
+                    />
+                    <select
+                      value={userRoleFilter}
+                      onChange={(e) => setUserRoleFilter(e.target.value)}
+                      className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                    >
+                      <option value="all">All roles</option>
+                      <option value="parent">Parents</option>
+                      <option value="student">Students</option>
+                      <option value="tutor">Tutors</option>
+                      <option value="admin">Admins</option>
+                    </select>
+                  </div>
+                </div>
+
+                {paginatedUsers.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No users match your current filter.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">User</th>
+                          <th className="py-2.5 pr-4">Role</th>
+                          <th className="py-2.5 pr-4">Phone</th>
+                          <th className="py-2.5 pr-4">Location</th>
+                          <th className="py-2.5 pr-4">Status</th>
+                          <th className="py-2.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedUsers.map((u) => {
+                          const isActive = u.is_active !== false;
+                          return (
+                            <tr key={u.id} className="hover:bg-slate-50/70">
+                              <td className="py-3 pr-4">
+                                <p className="font-semibold text-slate-900">
+                                  {u.full_name || 'Unnamed User'}
+                                </p>
+                                <p className="text-xs text-slate-500">{u.email}</p>
+                              </td>
+                              <td className="py-3 pr-4 capitalize text-slate-700">
+                                {u.role}
+                              </td>
+                              <td className="py-3 pr-4 text-slate-600 whitespace-nowrap">
+                                {u.phone || '—'}
+                              </td>
+                              <td className="py-3 pr-4 text-slate-600">
+                                {u.location || '—'}
+                              </td>
+                              <td className="py-3 pr-4">
+                                <span
+                                  className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                                    isActive
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-red-50 text-red-700'
+                                  }`}
+                                >
+                                  {isActive ? 'Active' : 'Suspended'}
+                                </span>
+                              </td>
+                              <td className="py-3 text-right whitespace-nowrap space-x-2">
+                                {u.id !== user.id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateUserActive(u)}
+                                    className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition ${
+                                      isActive
+                                        ? 'border-red-200 text-red-700 hover:bg-red-50'
+                                        : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                                    }`}
+                                  >
+                                    {isActive ? 'Suspend' : 'Activate'}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={usersPage}
+                  totalItems={filteredUsers.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setUsersPage}
+                />
+              </section>
+
+              {/* Lesson Requests Summary (Paginated: 10 per page) */}
+              <section
+                id="admin-bookings-section"
+                className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
+              >
+                <div className="mb-5">
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Lesson Requests ({bookings.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Overview of all lesson requests submitted on the platform.
+                  </p>
+                </div>
+
+                {paginatedBookings.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No lesson requests yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">Subject</th>
+                          <th className="py-2.5 pr-4">Level</th>
+                          <th className="py-2.5 pr-4">Mode</th>
+                          <th className="py-2.5 pr-4">Frequency</th>
+                          <th className="py-2.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedBookings.map((b) => (
+                          <tr key={b.id} className="hover:bg-slate-50/70">
+                            <td className="py-3 pr-4 font-semibold text-slate-900">
+                              {b.subject}
+                            </td>
+                            <td className="py-3 pr-4 text-slate-600">
+                              {b.student_level}
+                            </td>
+                            <td className="py-3 pr-4 capitalize text-slate-600">
+                              {b.preferred_mode}
+                            </td>
+                            <td className="py-3 pr-4 text-slate-600">
+                              {b.sessions_per_week}x/week
+                            </td>
+                            <td className="py-3 capitalize font-semibold text-emerald-700">
+                              {b.status}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={bookingsPage}
+                  totalItems={bookings.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setBookingsPage}
+                />
+              </section>
+            </>
+          )}
+        </main>
+
         {/* View Tutor ID Card Modal */}
         {viewingIdTutor && (
           <div
