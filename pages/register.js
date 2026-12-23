@@ -455,7 +455,16 @@ export default function Register() {
               the directory and search results with a highlighted gold badge.
             </p>
 
-            <div className="mt-5 rounded-xl border border-amber-300 bg-gradient-to-br from-amber-50 to-white p-4">
+            <button
+              type="button"
+              onClick={handleContinueFree}
+              disabled={payingTopTutor}
+              className="mt-5 w-full rounded-xl border border-slate-300 bg-white text-slate-800 py-2.5 px-4 text-sm font-semibold hover:bg-slate-50 transition disabled:opacity-50"
+            >
+              Continue for Free
+            </button>
+
+            <div className="mt-4 rounded-xl border border-amber-300 bg-gradient-to-br from-amber-50 to-white p-4">
               <div className="flex items-baseline justify-between gap-2">
                 <p className="text-sm font-bold text-slate-900">
                   Join as a Top Tutor
@@ -481,15 +490,6 @@ export default function Register() {
                   : `Pay GH₵${TOP_TUTOR_FEE_GHS} & Join as Top Tutor`}
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={handleContinueFree}
-              disabled={payingTopTutor}
-              className="mt-3 w-full rounded-xl border border-slate-300 bg-white text-slate-800 py-2.5 px-4 text-sm font-semibold hover:bg-slate-50 transition disabled:opacity-50"
-            >
-              Continue for Free
-            </button>
           </div>
         </div>
       )}
