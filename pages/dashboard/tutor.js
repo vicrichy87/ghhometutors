@@ -580,7 +580,7 @@ function TutorWorkspace({ user, profile }) {
           <div className="lg:col-span-7 space-y-6">
             {/* Tutor Profile Section */}
             <section className="bg-white rounded-2xl border border-slate-200 p-6">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
                 <div>
                   <h1 className="text-xl font-bold">Tutor Profile</h1>
                   <p className="text-sm text-slate-500">
@@ -590,19 +590,27 @@ function TutorWorkspace({ user, profile }) {
                     </span>
                   </p>
                 </div>
-                <label className="inline-flex items-center gap-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    checked={tutorProfile.is_published}
-                    onChange={(e) =>
-                      setTutorProfile((p) => ({
-                        ...p,
-                        is_published: e.target.checked,
-                      }))
-                    }
-                  />
-                  Published
-                </label>
+                <div className="sm:text-right bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 max-w-xs">
+                  <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tutorProfile.is_published}
+                      onChange={(e) =>
+                        setTutorProfile((p) => ({
+                          ...p,
+                          is_published: e.target.checked,
+                        }))
+                      }
+                      className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                    />
+                    Published
+                  </label>
+                  <p className="text-[11px] text-slate-600 mt-1 leading-snug">
+                    {tutorProfile.is_published
+                      ? 'Visible: Your profile is shown in the public tutors list.'
+                      : 'Hidden: Leave unchecked to stay undiscoverable. Check this to appear in the tutors list.'}
+                  </p>
+                </div>
               </div>
 
               {message && (
