@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { supabase } from '../lib/supabaseClient';
 
 const SUBJECTS = [
   { name: 'Core & Elective Maths', tag: 'JHS / SHS / WASSCE', icon: '∑' },
@@ -67,6 +68,58 @@ export default function Home() {
   const [subjectQuery, setSubjectQuery] = useState('');
   const [locationQuery, setLocationQuery] = useState('');
 
+  // Enquiries & Complaints form state
+  const [enquiryForm, setEnquiryForm] = useState({
+    full_name: '',
+    email: '',
+    phone: '',
+    type: 'enquiry',
+    subject: '',
+    message: '',
+  });
+  const [submittingEnquiry, setSubmittingEnquiry] = useState(false);
+  const [enquirySuccess, setEnquirySuccess] = useState('');
+  const [enquiryError, setEnquiryError] = useState('');
+
+  const handleEnquirySubmit = async (e) => {
+    e.preventDefault();
+    setEnquiryError('');
+    setEnquirySuccess('');
+    setSubmittingEnquiry(true);
+
+    try {
+      const { error } = await supabase.from('enquiries').insert({
+        full_name: enquiryForm.full_name.trim(),
+        email: enquiryForm.email.trim(),
+        phone: enquiryForm.phone.trim() || null,
+        type: enquiryForm.type,
+        subject: enquiryForm.subject.trim() || null,
+        message: enquiryForm.message.trim(),
+        status: 'open',
+      });
+
+      if (error) throw error;
+
+      setEnquiryForm({
+        full_name: '',
+        email: '',
+        phone: '',
+        type: 'enquiry',
+        subject: '',
+        message: '',
+      });
+      setEnquirySuccess(
+        'Thank you! Your message has been received. Our team will get back to you shortly.'
+      );
+    } catch (err) {
+      setEnquiryError(
+        err.message || 'Could not send your message. Please try again.'
+      );
+    } finally {
+      setSubmittingEnquiry(false);
+    }
+  };
+
   const handleSearch = (e) => {
     e.preventDefault();
     const params = new URLSearchParams();
@@ -109,6 +162,9 @@ export default function Home() {
               </a>
               <a href="#subjects" className="hover:text-slate-900 transition">
                 Subjects
+              </a>
+              <a href="#contact" className="hover:text-slate-900 transition">
+                Contact
               </a>
               <Link
                 href="/register?role=tutor"
@@ -427,6 +483,144 @@ export default function Home() {
                   Browse Tutor Directory
                 </Link>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Enquiries & Complaints Section */}
+        <section id="contact" className="py-20 bg-white border-t border-slate-200/70">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center mb-10">
+              <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
+                Support &amp; Feedback
+              </p>
+              <h2 className="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">
+                Enquiries &amp; Complaints
+              </h2>
+              <p className="mt-3 text-slate-600 text-sm sm:text-base">
+                Have a question about tutoring, payments, or a concern to report? Send us a message and we will respond promptly.
+              </p>
+            </div>
+
+            <div className="bg-[#FAF9F6] rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm">
+              {enquirySuccess && (
+                <div className="mb-5 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">
+                  {enquirySuccess}
+                </div>
+              )}
+              {enquiryError && (
+                <div className="mb-5 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+                  {enquiryError}
+                </div>
+              )}
+
+              <form onSubmit={handleEnquirySubmit} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Full Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Your full name"
+                      value={enquiryForm.full_name}
+                      onChange={(e) =>
+                        setEnquiryForm((f) => ({ ...f, full_name: e.target.value }))
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Email Address *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="you@example.com"
+                      value={enquiryForm.email}
+                      onChange={(e) =>
+                        setEnquiryForm((f) => ({ ...f, email: e.target.value }))
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Phone / WhatsApp
+                    </label>
+                    <input
+                      type="tel"
+                      placeholder="e.g. 0240000000"
+                      value={enquiryForm.phone}
+                      onChange={(e) =>
+                        setEnquiryForm((f) => ({ ...f, phone: e.target.value }))
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Type *
+                    </label>
+                    <select
+                      value={enquiryForm.type}
+                      onChange={(e) =>
+                        setEnquiryForm((f) => ({ ...f, type: e.target.value }))
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                    >
+                      <option value="enquiry">General Enquiry</option>
+                      <option value="complaint">Complaint / Issue</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Subject
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Brief subject (e.g. Help finding a Maths tutor)"
+                    value={enquiryForm.subject}
+                    onChange={(e) =>
+                      setEnquiryForm((f) => ({ ...f, subject: e.target.value }))
+                    }
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Message *
+                  </label>
+                  <textarea
+                    rows={4}
+                    required
+                    placeholder="Write your enquiry or complaint in detail..."
+                    value={enquiryForm.message}
+                    onChange={(e) =>
+                      setEnquiryForm((f) => ({ ...f, message: e.target.value }))
+                    }
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submittingEnquiry}
+                  className="w-full sm:w-auto bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm px-8 py-3 rounded-xl transition disabled:opacity-50"
+                >
+                  {submittingEnquiry ? 'Sending...' : 'Submit Message'}
+                </button>
+              </form>
             </div>
           </div>
         </section>
