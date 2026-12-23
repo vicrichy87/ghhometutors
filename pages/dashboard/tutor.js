@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import Script from 'next/script';
 import { useRouter } from 'next/router';
 import ProtectedRoute from '../../components/ProtectedRoute';
 import { supabase } from '../../lib/supabaseClient';
 
-const SUBJECT_OPTIONS = [
-  'Core Maths',
+const TOP_TUTOR_FEE_GHS = 30;
   'Elective Maths',
   'Integrated Science',
   'Physics',
@@ -155,11 +155,11 @@ function TutorWorkspace({ user, profile }) {
     id_card_type: '',
     id_card_number: '',
     id_card_url: '',
+    top_tutor_expires_at: null,
   });
-  const [idFile, setIdFile] = useState(null);
-  const [idPreviewUrl, setIdPreviewUrl] = useState('');
-  const [submittingId, setSubmittingId] = useState(false);
-  const [idMessage, setIdMessage] = useState('');
+  const [payingTopTutor, setPayingTopTutor] = useState(false);
+  const [topTutorMessage, setTopTutorMessage] = useState('');
+  const [topTutorError, setTopTutorError] = useState('');
   const [idError, setIdError] = useState('');
 
   const [bookings, setBookings] = useState([]);
@@ -189,6 +189,7 @@ function TutorWorkspace({ user, profile }) {
           id_card_type: tp.id_card_type || '',
           id_card_number: tp.id_card_number || '',
           id_card_url: tp.id_card_url || '',
+          top_tutor_expires_at: tp.top_tutor_expires_at || null,
         });
       }
 
@@ -411,6 +412,125 @@ function TutorWorkspace({ user, profile }) {
     router.push('/login');
   };
 
+  const hasActiveTopTutor =
+    tutorProfile.top_tutor_expires_at &&
+    new Date(tutorProfile.top_tutor_expires_at) > new Date();
+
+  const handleBuyTopTutor = () => {
+    setTopTutorMessage('');
+    setTopTutorError('');
+
+    const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
+    if (!publicKey) {
+      setTopTutorError(
+        'Paystack is not configured yet. Add NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY in Vercel environment variables.'
+      );
+      return;
+    }
+
+    const customerEmail = (profile?.email || user?.email || '').trim();
+    if (!customerEmail) {
+      setTopTutorError('A valid email address is required to process payment.');
+      return;
+    }
+
+    if (typeof window === 'undefined' || !window.PaystackPop) {
+      setTopTutorError('Payment window is still loading. Please try again in a second.');
+      return;
+    }
+
+    const reference = `GHT-TOP-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+    setPayingTopTutor(true);
+
+    const activateTopTutorBadge = async (paystackRef) => {
+      try {
+        const now = new Date();
+        const currentExpiry =
+          tutorProfile.top_tutor_expires_at &&
+          new Date(tutorProfile.top_tutor_expires_at) > now
+            ? new Date(tutorProfile.top_tutor_expires_at)
+            : now;
+        const newExpiry = new Date(
+          currentExpiry.getTime() + 30 * 24 * 60 * 60 * 1000
+        );
+
+        const { error: payErr } = await supabase
+          .from('top_tutor_payments')
+          .insert({
+            tutor_id: user.id,
+            paystack_reference: paystackRef,
+            amount_ghs: TOP_TUTOR_FEE_GHS,
+            starts_at: now.toISOString(),
+            expires_at: newExpiry.toISOString(),
+          });
+
+        if (payErr && payErr.code !== '23505') {
+          throw payErr;
+        }
+
+        const { error: updateErr } = await supabase
+          .from('tutor_profiles')
+          .upsert({
+            id: user.id,
+            top_tutor_expires_at: newExpiry.toISOString(),
+          });
+
+        if (updateErr) throw updateErr;
+
+        setTutorProfile((p) => ({
+          ...p,
+          top_tutor_expires_at: newExpiry.toISOString(),
+        }));
+        setTopTutorMessage(
+          `Payment successful! Your Top Tutor badge is active until ${newExpiry.toLocaleDateString()}.`
+        );
+      } catch (err) {
+        setTopTutorError(
+          err.message ||
+            'Payment received, but activating the badge failed. Support ref: ' +
+              paystackRef
+        );
+      } finally {
+        setPayingTopTutor(false);
+      }
+    };
+
+    try {
+      const handler = window.PaystackPop.setup({
+        key: publicKey,
+        email: customerEmail,
+        amount: TOP_TUTOR_FEE_GHS * 100, // pesewas
+        currency: 'GHS',
+        ref: reference,
+        metadata: {
+          custom_fields: [
+            {
+              display_name: 'Tutor ID',
+              variable_name: 'tutor_id',
+              value: String(user.id),
+            },
+            {
+              display_name: 'Plan',
+              variable_name: 'plan',
+              value: 'top_tutor_badge_30_days',
+            },
+          ],
+        },
+        callback: function (response) {
+          activateTopTutorBadge(response.reference);
+        },
+        onClose: function () {
+          setPayingTopTutor(false);
+        },
+      });
+
+      handler.openIframe();
+    } catch (err) {
+      setTopTutorError(err.message || 'Could not open payment window.');
+      setPayingTopTutor(false);
+    }
+  };
+
   const isVerified = tutorProfile.verification_status === 'verified';
   const isPending = tutorProfile.verification_status === 'pending';
 
@@ -419,6 +539,7 @@ function TutorWorkspace({ user, profile }) {
       <Head>
         <title>Tutor Dashboard | GH Home Tutors</title>
       </Head>
+      <Script src="https://js.paystack.co/v1/inline.js" strategy="afterInteractive" />
       <div className="min-h-screen bg-[#FAF9F6] text-slate-900">
         <header className="bg-white border-b border-slate-200">
           <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
@@ -655,6 +776,76 @@ function TutorWorkspace({ user, profile }) {
                   {saving ? 'Saving...' : 'Save Tutor Profile'}
                 </button>
               </form>
+            </section>
+
+            {/* Top Tutor Paid Badge Card */}
+            <section className="rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50 via-white to-amber-50/40 p-6 shadow-sm">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Top Tutor Badge
+                    </h2>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 text-amber-900 border border-amber-300 px-2.5 py-0.5 text-[11px] font-bold">
+                      ★ Top Tutor
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1">
+                    Appear <span className="font-semibold text-slate-900">first</span> in the
+                    tutor directory and search results with a highlighted gold badge.
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xl font-extrabold text-slate-900">
+                    GH₵{TOP_TUTOR_FEE_GHS}
+                  </p>
+                  <p className="text-[11px] text-slate-500">per month (30 days)</p>
+                </div>
+              </div>
+
+              {topTutorMessage && (
+                <div className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                  {topTutorMessage}
+                </div>
+              )}
+              {topTutorError && (
+                <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+                  {topTutorError}
+                </div>
+              )}
+
+              <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-amber-200/70">
+                <p className="text-xs text-slate-700">
+                  {hasActiveTopTutor ? (
+                    <>
+                      Status:{' '}
+                      <span className="font-bold text-emerald-700">Active</span>{' '}
+                      (expires{' '}
+                      <span className="font-semibold">
+                        {new Date(tutorProfile.top_tutor_expires_at).toLocaleDateString()}
+                      </span>
+                      )
+                    </>
+                  ) : (
+                    <>
+                      Status: <span className="font-semibold text-slate-500">Not active</span>
+                    </>
+                  )}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleBuyTopTutor}
+                  disabled={payingTopTutor}
+                  className="rounded-xl bg-amber-500 text-slate-950 px-5 py-2.5 text-xs font-bold hover:bg-amber-400 transition disabled:opacity-50"
+                >
+                  {payingTopTutor
+                    ? 'Processing...'
+                    : hasActiveTopTutor
+                    ? `Extend +30 Days (GH₵${TOP_TUTOR_FEE_GHS})`
+                    : `Get Top Tutor Badge (GH₵${TOP_TUTOR_FEE_GHS}/mo)`}
+                </button>
+              </div>
             </section>
 
             {/* Identity Verification Card */}
