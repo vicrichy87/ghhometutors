@@ -31,6 +31,12 @@ export default function ProtectedRoute({ allowedRoles = [], children }) {
         return;
       }
 
+      if (profile.is_active === false) {
+        await supabase.auth.signOut();
+        router.replace('/login?suspended=1');
+        return;
+      }
+
       if (allowedRoles.length > 0 && !allowedRoles.includes(profile.role)) {
         router.replace(`/dashboard/${profile.role}`);
         return;
