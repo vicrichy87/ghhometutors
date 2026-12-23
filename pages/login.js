@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
@@ -23,6 +23,13 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Show suspension message if redirected from ProtectedRoute with ?suspended=1
+  useEffect(() => {
+    if (router.isReady && router.query.suspended === '1') {
+      setError('Your account has been suspended. Please contact the admin.');
+    }
+  }, [router.isReady, router.query.suspended]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -70,7 +77,7 @@ export default function Login() {
 
       if (profile.is_active === false) {
         await supabase.auth.signOut();
-        setError('This account has been suspended. Contact GH Home Tutors support.');
+        setError('Your account has been suspended. Please contact the admin.');
         setLoading(false);
         return;
       }
