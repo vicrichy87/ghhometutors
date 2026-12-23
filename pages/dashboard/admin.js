@@ -65,6 +65,7 @@ function AdminConsole({ user, profile }) {
   const [tutors, setTutors] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [topTutorPayments, setTopTutorPayments] = useState([]);
+  const [enquiries, setEnquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -81,6 +82,7 @@ function AdminConsole({ user, profile }) {
 
   const [bookingsPage, setBookingsPage] = useState(1);
   const [topTutorsPage, setTopTutorsPage] = useState(1);
+  const [enquiriesPage, setEnquiriesPage] = useState(1);
 
   // State for viewing tutor ID card modal
   const [viewingIdTutor, setViewingIdTutor] = useState(null);
@@ -134,6 +136,7 @@ function AdminConsole({ user, profile }) {
           { data: tutorRows, error: tErr },
           { data: bookingRows },
           { data: topPaymentRows },
+          { data: enquiryRows },
         ] = await Promise.all([
           supabase
             .from('profiles')
@@ -149,6 +152,10 @@ function AdminConsole({ user, profile }) {
             .order('created_at', { ascending: false }),
           supabase
             .from('top_tutor_payments')
+            .select('*')
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('enquiries')
             .select('*')
             .order('created_at', { ascending: false }),
         ]);
@@ -176,6 +183,7 @@ function AdminConsole({ user, profile }) {
         setTutors(enrichedTutors);
         setBookings(bookingRows || []);
         setTopTutorPayments(enrichedTopPayments);
+        setEnquiries(enquiryRows || []);
       } catch (err) {
         setError(err.message || 'Could not load admin data.');
       } finally {
@@ -258,9 +266,34 @@ function AdminConsole({ user, profile }) {
     topTutorsPage * ITEMS_PER_PAGE
   );
 
+  const paginatedEnquiries = enquiries.slice(
+    (enquiriesPage - 1) * ITEMS_PER_PAGE,
+    enquiriesPage * ITEMS_PER_PAGE
+  );
+
   const activeTopTutorCount = topTutorPayments.filter(
     (tp) => tp.expires_at && new Date(tp.expires_at) > new Date()
   ).length;
+
+  const updateEnquiryStatus = async (enquiryId, status) => {
+    setMessage('');
+    setError('');
+
+    const { error: updateErr } = await supabase
+      .from('enquiries')
+      .update({ status })
+      .eq('id', enquiryId);
+
+    if (updateErr) {
+      setError(updateErr.message);
+      return;
+    }
+
+    setEnquiries((prev) =>
+      prev.map((item) => (item.id === enquiryId ? { ...item, status } : item))
+    );
+    setMessage(`Enquiry marked as "${status}".`);
+  };
 
   const updateUserActive = async (targetUser) => {
     setMessage('');
@@ -884,6 +917,124 @@ function AdminConsole({ user, profile }) {
                   totalItems={bookings.length}
                   perPage={ITEMS_PER_PAGE}
                   onPageChange={setBookingsPage}
+                />
+              </section>
+
+              {/* Enquiries & Complaints (Paginated: 10 per page) */}
+              <section
+                id="admin-enquiries-section"
+                className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
+              >
+                <div className="mb-5">
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Enquiries &amp; Complaints ({enquiries.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Messages submitted by visitors from the home page contact form.
+                  </p>
+                </div>
+
+                {paginatedEnquiries.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No enquiries or complaints yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">Sender</th>
+                          <th className="py-2.5 pr-4">Type</th>
+                          <th className="py-2.5 pr-4">Message</th>
+                          <th className="py-2.5 pr-4">Date</th>
+                          <th className="py-2.5 pr-4">Status</th>
+                          <th className="py-2.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedEnquiries.map((item) => (
+                          <tr key={item.id} className="hover:bg-slate-50/70">
+                            <td className="py-3 pr-4">
+                              <p className="font-semibold text-slate-900">
+                                {item.full_name}
+                              </p>
+                              <p className="text-xs text-slate-500">{item.email}</p>
+                              {item.phone && (
+                                <p className="text-xs text-slate-500">{item.phone}</p>
+                              )}
+                            </td>
+                            <td className="py-3 pr-4 whitespace-nowrap">
+                              <span
+                                className={`text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full ${
+                                  item.type === 'complaint'
+                                    ? 'bg-red-50 text-red-700'
+                                    : 'bg-sky-50 text-sky-700'
+                                }`}
+                              >
+                                {item.type}
+                              </span>
+                            </td>
+                            <td className="py-3 pr-4 max-w-xs">
+                              {item.subject && (
+                                <p className="font-semibold text-slate-800 text-xs mb-0.5">
+                                  {item.subject}
+                                </p>
+                              )}
+                              <p className="text-xs text-slate-600 whitespace-pre-line">
+                                {item.message}
+                              </p>
+                            </td>
+                            <td className="py-3 pr-4 text-xs text-slate-500 whitespace-nowrap">
+                              {item.created_at
+                                ? new Date(item.created_at).toLocaleDateString('en-GB', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    year: 'numeric',
+                                  })
+                                : '—'}
+                            </td>
+                            <td className="py-3 pr-4">
+                              <span
+                                className={`text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full ${
+                                  item.status === 'resolved'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-amber-50 text-amber-700'
+                                }`}
+                              >
+                                {item.status}
+                              </span>
+                            </td>
+                            <td className="py-3 text-right whitespace-nowrap">
+                              {item.status !== 'resolved' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => updateEnquiryStatus(item.id, 'resolved')}
+                                  className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
+                                >
+                                  Mark Resolved
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => updateEnquiryStatus(item.id, 'open')}
+                                  className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+                                >
+                                  Reopen
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={enquiriesPage}
+                  totalItems={enquiries.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setEnquiriesPage}
                 />
               </section>
             </>
