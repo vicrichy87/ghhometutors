@@ -44,6 +44,12 @@ const LEVEL_OPTIONS = [
   'Adult Learner',
 ];
 
+const ID_CARD_TYPES = [
+  'Ghana Card',
+  'Passport',
+  "Driver's License",
+];
+
 function MultiSelectDropdown({ label, placeholder, options, selected, onChange }) {
   const [open, setOpen] = useState(false);
 
@@ -146,7 +152,16 @@ function TutorWorkspace({ user, profile }) {
     availability_notes: '',
     is_published: false,
     verification_status: 'unverified',
+    id_card_type: '',
+    id_card_number: '',
+    id_card_url: '',
   });
+  const [idFile, setIdFile] = useState(null);
+  const [idPreviewUrl, setIdPreviewUrl] = useState('');
+  const [submittingId, setSubmittingId] = useState(false);
+  const [idMessage, setIdMessage] = useState('');
+  const [idError, setIdError] = useState('');
+
   const [bookings, setBookings] = useState([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -171,6 +186,9 @@ function TutorWorkspace({ user, profile }) {
           availability_notes: tp.availability_notes || '',
           is_published: Boolean(tp.is_published),
           verification_status: tp.verification_status || 'unverified',
+          id_card_type: tp.id_card_type || '',
+          id_card_number: tp.id_card_number || '',
+          id_card_url: tp.id_card_url || '',
         });
       }
 
@@ -265,6 +283,90 @@ function TutorWorkspace({ user, profile }) {
     }
   };
 
+  const handleIdFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    setIdError('');
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setIdError('Please upload a valid image file (JPG, PNG, or WebP).');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setIdError('ID card photo must be 5 MB or smaller.');
+      return;
+    }
+
+    setIdFile(file);
+    setIdPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleSubmitVerification = async (e) => {
+    e.preventDefault();
+    setIdMessage('');
+    setIdError('');
+
+    if (!tutorProfile.id_card_type) {
+      setIdError('Please select an ID Card Type.');
+      return;
+    }
+
+    if (!tutorProfile.id_card_number.trim()) {
+      setIdError('Please enter your ID Card Number.');
+      return;
+    }
+
+    if (!idFile && !tutorProfile.id_card_url) {
+      setIdError('Please upload a clear photo of your ID Card.');
+      return;
+    }
+
+    setSubmittingId(true);
+
+    try {
+      let storedPath = tutorProfile.id_card_url;
+
+      if (idFile) {
+        const ext = idFile.name.split('.').pop();
+        const filePath = `${user.id}/id-card-${Date.now()}.${ext}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('id-cards')
+          .upload(filePath, idFile, { upsert: true });
+
+        if (uploadError) throw uploadError;
+        storedPath = filePath;
+      }
+
+      const { error: upsertError } = await supabase
+        .from('tutor_profiles')
+        .upsert({
+          id: user.id,
+          id_card_type: tutorProfile.id_card_type,
+          id_card_number: tutorProfile.id_card_number.trim(),
+          id_card_url: storedPath,
+          verification_status: 'pending',
+        });
+
+      if (upsertError) throw upsertError;
+
+      setTutorProfile((p) => ({
+        ...p,
+        id_card_url: storedPath,
+        verification_status: 'pending',
+      }));
+      setIdFile(null);
+      setIdMessage(
+        'ID verification submitted! An admin will review your details and verify your account shortly.'
+      );
+    } catch (err) {
+      setIdError(err.message || 'Could not submit ID verification.');
+    } finally {
+      setSubmittingId(false);
+    }
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -309,6 +411,9 @@ function TutorWorkspace({ user, profile }) {
     router.push('/login');
   };
 
+  const isVerified = tutorProfile.verification_status === 'verified';
+  const isPending = tutorProfile.verification_status === 'pending';
+
   return (
     <>
       <Head>
@@ -335,213 +440,371 @@ function TutorWorkspace({ user, profile }) {
         </header>
 
         <main className="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <section className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h1 className="text-xl font-bold">Tutor Profile</h1>
-                <p className="text-sm text-slate-500">
-                  {profile.full_name} • Status:{' '}
-                  <span className="capitalize font-medium">
-                    {tutorProfile.verification_status}
+          <div className="lg:col-span-7 space-y-6">
+            {/* Identity Verification Card */}
+            {!isVerified && (
+              <section
+                id="verification-section"
+                className={`rounded-2xl border p-6 ${
+                  isPending
+                    ? 'bg-amber-50/60 border-amber-200'
+                    : 'bg-white border-amber-300 shadow-sm'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3 mb-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      {isPending
+                        ? 'Verification Under Review'
+                        : 'Get Verified — Upload Your ID Card'}
+                    </h2>
+                    <p className="text-xs text-slate-600 mt-1">
+                      {isPending
+                        ? 'Your ID details have been submitted. An admin will review and approve your Verified badge soon.'
+                        : 'Before the admin can verify your tutor profile, please provide your ID card type, ID number, and upload a clear photo of your ID card.'}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 text-[11px] font-bold uppercase px-2.5 py-1 rounded-full ${
+                      isPending
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-red-100 text-red-700'
+                    }`}
+                  >
+                    {tutorProfile.verification_status || 'unverified'}
                   </span>
-                </p>
-              </div>
-              <label className="inline-flex items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={tutorProfile.is_published}
-                  onChange={(e) =>
-                    setTutorProfile((p) => ({ ...p, is_published: e.target.checked }))
-                  }
-                />
-                Published
-              </label>
-            </div>
+                </div>
 
-            {message && (
-              <div className="mb-4 p-3 rounded-xl bg-emerald-50 text-emerald-800 text-sm">
-                {message}
-              </div>
+                {idMessage && (
+                  <div className="mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                    {idMessage}
+                  </div>
+                )}
+                {idError && (
+                  <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+                    {idError}
+                  </div>
+                )}
+
+                <form onSubmit={handleSubmitVerification} className="space-y-4 mt-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        ID Card Type
+                      </label>
+                      <select
+                        required
+                        value={tutorProfile.id_card_type}
+                        onChange={(e) =>
+                          setTutorProfile((p) => ({
+                            ...p,
+                            id_card_type: e.target.value,
+                          }))
+                        }
+                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                      >
+                        <option value="">Select ID type</option>
+                        {ID_CARD_TYPES.map((type) => (
+                          <option key={type} value={type}>
+                            {type}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        ID Card Number
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. GHA-123456789-0"
+                        value={tutorProfile.id_card_number}
+                        onChange={(e) =>
+                          setTutorProfile((p) => ({
+                            ...p,
+                            id_card_number: e.target.value,
+                          }))
+                        }
+                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Photo of ID Card
+                    </label>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300">
+                      {idPreviewUrl ? (
+                        <img
+                          src={idPreviewUrl}
+                          alt="ID card preview"
+                          className="h-16 w-24 object-cover rounded-lg border border-slate-300"
+                        />
+                      ) : tutorProfile.id_card_url ? (
+                        <div className="h-16 w-24 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-semibold flex items-center justify-center text-center px-2 border border-emerald-200">
+                          ID Uploaded
+                        </div>
+                      ) : (
+                        <div className="h-16 w-24 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-medium flex items-center justify-center">
+                          No Photo
+                        </div>
+                      )}
+
+                      <div className="flex-1">
+                        <p className="text-xs text-slate-600 mb-2">
+                          JPG, PNG, or WebP. Max 5 MB. Stored securely for admin review only.
+                        </p>
+                        <label className="cursor-pointer inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-emerald-800 transition">
+                          {idPreviewUrl || tutorProfile.id_card_url
+                            ? 'Replace ID Photo'
+                            : 'Upload ID Photo'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleIdFileSelect}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submittingId}
+                    className="bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {submittingId
+                      ? 'Submitting...'
+                      : isPending
+                      ? 'Update Verification Details'
+                      : 'Submit for Verification'}
+                  </button>
+                </form>
+              </section>
             )}
 
-            <div className="mb-6 flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={profile.full_name || 'Profile picture'}
-                  className="h-16 w-16 rounded-full object-cover border border-slate-300"
-                />
-              ) : (
-                <div className="h-16 w-16 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xl flex items-center justify-center border border-emerald-200">
-                  {(profile.full_name || 'U').charAt(0).toUpperCase()}
+            {/* Tutor Profile Section */}
+            <section className="bg-white rounded-2xl border border-slate-200 p-6">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h1 className="text-xl font-bold">Tutor Profile</h1>
+                  <p className="text-sm text-slate-500">
+                    {profile.full_name} • Status:{' '}
+                    <span className="capitalize font-medium">
+                      {tutorProfile.verification_status}
+                    </span>
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={tutorProfile.is_published}
+                    onChange={(e) =>
+                      setTutorProfile((p) => ({
+                        ...p,
+                        is_published: e.target.checked,
+                      }))
+                    }
+                  />
+                  Published
+                </label>
+              </div>
+
+              {message && (
+                <div className="mb-4 p-3 rounded-xl bg-emerald-50 text-emerald-800 text-sm">
+                  {message}
                 </div>
               )}
 
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-slate-900">Profile Picture</p>
-                <p className="text-xs text-slate-500 mb-2">
-                  JPG, PNG, or WebP. Max 2 MB.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="cursor-pointer inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 transition">
-                    {uploadingAvatar ? 'Working...' : avatarUrl ? 'Change Photo' : 'Upload Photo'}
+              <div className="mb-6 flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={profile.full_name || 'Profile picture'}
+                    className="h-16 w-16 rounded-full object-cover border border-slate-300"
+                  />
+                ) : (
+                  <div className="h-16 w-16 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xl flex items-center justify-center border border-emerald-200">
+                    {(profile.full_name || 'U').charAt(0).toUpperCase()}
+                  </div>
+                )}
+
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Profile Picture
+                  </p>
+                  <p className="text-xs text-slate-500 mb-2">
+                    JPG, PNG, or WebP. Max 2 MB.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="cursor-pointer inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 transition">
+                      {uploadingAvatar
+                        ? 'Working...'
+                        : avatarUrl
+                        ? 'Change Photo'
+                        : 'Upload Photo'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleAvatarUpload}
+                        disabled={uploadingAvatar}
+                        className="hidden"
+                      />
+                    </label>
+                    {avatarUrl && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveAvatar}
+                        disabled={uploadingAvatar}
+                        className="inline-flex items-center px-3 py-1.5 rounded-lg border border-red-200 bg-white text-red-700 text-xs font-semibold hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Remove Photo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <form onSubmit={handleSave} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Headline
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Headline (e.g. WASSCE Core Maths & Physics Specialist)"
+                    value={tutorProfile.headline}
+                    onChange={(e) =>
+                      setTutorProfile((p) => ({ ...p, headline: e.target.value }))
+                    }
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Short Bio &amp; Teaching Approach
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Short bio & teaching approach..."
+                    value={tutorProfile.bio}
+                    onChange={(e) =>
+                      setTutorProfile((p) => ({ ...p, bio: e.target.value }))
+                    }
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Monthly Rate (GHS)
+                    </label>
                     <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleAvatarUpload}
-                      disabled={uploadingAvatar}
-                      className="hidden"
+                      type="number"
+                      min="0"
+                      placeholder="e.g. 1200"
+                      value={tutorProfile.hourly_rate_ghs}
+                      onChange={(e) =>
+                        setTutorProfile((p) => ({
+                          ...p,
+                          hourly_rate_ghs: e.target.value,
+                        }))
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
                     />
-                  </label>
-                  {avatarUrl && (
-                    <button
-                      type="button"
-                      onClick={handleRemoveAvatar}
-                      disabled={uploadingAvatar}
-                      className="inline-flex items-center px-3 py-1.5 rounded-lg border border-red-200 bg-white text-red-700 text-xs font-semibold hover:bg-red-50 disabled:opacity-50"
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Years of Experience
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="e.g. 3"
+                      value={tutorProfile.years_experience}
+                      onChange={(e) =>
+                        setTutorProfile((p) => ({
+                          ...p,
+                          years_experience: e.target.value,
+                        }))
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Teaching Mode
+                    </label>
+                    <select
+                      value={tutorProfile.mode}
+                      onChange={(e) =>
+                        setTutorProfile((p) => ({ ...p, mode: e.target.value }))
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white"
                     >
-                      Remove Photo
-                    </button>
-                  )}
+                      <option value="both">In-person &amp; Online</option>
+                      <option value="in-person">In-person only</option>
+                      <option value="online">Online only</option>
+                    </select>
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            <form onSubmit={handleSave} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Headline
-                </label>
-                <input
-                  type="text"
-                  placeholder="Headline (e.g. WASSCE Core Maths & Physics Specialist)"
-                  value={tutorProfile.headline}
-                  onChange={(e) =>
-                    setTutorProfile((p) => ({ ...p, headline: e.target.value }))
+                <MultiSelectDropdown
+                  label="Subjects"
+                  placeholder="Select subjects you teach"
+                  options={SUBJECT_OPTIONS}
+                  selected={tutorProfile.subjects}
+                  onChange={(nextSubjects) =>
+                    setTutorProfile((p) => ({ ...p, subjects: nextSubjects }))
                   }
-                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
                 />
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Short Bio &amp; Teaching Approach
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Short bio & teaching approach..."
-                  value={tutorProfile.bio}
-                  onChange={(e) =>
-                    setTutorProfile((p) => ({ ...p, bio: e.target.value }))
+                <MultiSelectDropdown
+                  label="Levels"
+                  placeholder="Select levels you teach"
+                  options={LEVEL_OPTIONS}
+                  selected={tutorProfile.levels}
+                  onChange={(nextLevels) =>
+                    setTutorProfile((p) => ({ ...p, levels: nextLevels }))
                   }
-                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
                 />
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Monthly Rate (GHS)
+                    Availability
                   </label>
                   <input
-                    type="number"
-                    min="0"
-                    placeholder="e.g. 1200"
-                    value={tutorProfile.hourly_rate_ghs}
+                    type="text"
+                    placeholder="Availability (e.g. Weekdays 4pm–7pm, Saturdays)"
+                    value={tutorProfile.availability_notes}
                     onChange={(e) =>
                       setTutorProfile((p) => ({
                         ...p,
-                        hourly_rate_ghs: e.target.value,
+                        availability_notes: e.target.value,
                       }))
                     }
                     className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Years of Experience
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="e.g. 3"
-                    value={tutorProfile.years_experience}
-                    onChange={(e) =>
-                      setTutorProfile((p) => ({
-                        ...p,
-                        years_experience: e.target.value,
-                      }))
-                    }
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Teaching Mode
-                  </label>
-                  <select
-                    value={tutorProfile.mode}
-                    onChange={(e) =>
-                      setTutorProfile((p) => ({ ...p, mode: e.target.value }))
-                    }
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white"
-                  >
-                    <option value="both">In-person &amp; Online</option>
-                    <option value="in-person">In-person only</option>
-                    <option value="online">Online only</option>
-                  </select>
-                </div>
-              </div>
 
-              <MultiSelectDropdown
-                label="Subjects"
-                placeholder="Select subjects you teach"
-                options={SUBJECT_OPTIONS}
-                selected={tutorProfile.subjects}
-                onChange={(nextSubjects) =>
-                  setTutorProfile((p) => ({ ...p, subjects: nextSubjects }))
-                }
-              />
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  {saving ? 'Saving...' : 'Save Tutor Profile'}
+                </button>
+              </form>
+            </section>
+          </div>
 
-              <MultiSelectDropdown
-                label="Levels"
-                placeholder="Select levels you teach"
-                options={LEVEL_OPTIONS}
-                selected={tutorProfile.levels}
-                onChange={(nextLevels) =>
-                  setTutorProfile((p) => ({ ...p, levels: nextLevels }))
-                }
-              />
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Availability
-                </label>
-                <input
-                  type="text"
-                  placeholder="Availability (e.g. Weekdays 4pm–7pm, Saturdays)"
-                  value={tutorProfile.availability_notes}
-                  onChange={(e) =>
-                    setTutorProfile((p) => ({
-                      ...p,
-                      availability_notes: e.target.value,
-                    }))
-                  }
-                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
-              >
-                {saving ? 'Saving...' : 'Save Tutor Profile'}
-              </button>
-            </form>
-          </section>
-
-          <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6">
+          <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 h-fit">
             <h2 className="text-lg font-bold mb-4">
               Incoming Requests ({bookings.length})
             </h2>
