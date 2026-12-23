@@ -7,6 +7,9 @@ import ProtectedRoute from '../../components/ProtectedRoute';
 import { supabase } from '../../lib/supabaseClient';
 
 const TOP_TUTOR_FEE_GHS = 30;
+
+const SUBJECT_OPTIONS = [
+  'Core Maths',
   'Elective Maths',
   'Integrated Science',
   'Physics',
@@ -160,6 +163,10 @@ function TutorWorkspace({ user, profile }) {
   const [payingTopTutor, setPayingTopTutor] = useState(false);
   const [topTutorMessage, setTopTutorMessage] = useState('');
   const [topTutorError, setTopTutorError] = useState('');
+  const [idFile, setIdFile] = useState(null);
+  const [idPreviewUrl, setIdPreviewUrl] = useState('');
+  const [submittingId, setSubmittingId] = useState(false);
+  const [idMessage, setIdMessage] = useState('');
   const [idError, setIdError] = useState('');
 
   const [bookings, setBookings] = useState([]);
