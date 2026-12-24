@@ -626,6 +626,7 @@ function TutorWorkspace({ user, profile }) {
 
   const isVerified = tutorProfile.verification_status === 'verified';
   const isPending = tutorProfile.verification_status === 'pending';
+  const isRejected = tutorProfile.verification_status === 'rejected';
 
   return (
     <>
@@ -1071,7 +1072,9 @@ function TutorWorkspace({ user, profile }) {
               <section
                 id="verification-section"
                 className={`rounded-2xl border p-6 scroll-mt-20 ${
-                  isPending
+                  isRejected
+                    ? 'bg-red-50/60 border-red-300 shadow-sm'
+                    : isPending
                     ? 'bg-amber-50/60 border-amber-200'
                     : 'bg-white border-amber-300 shadow-sm'
                 }`}
@@ -1079,19 +1082,29 @@ function TutorWorkspace({ user, profile }) {
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">
-                      {isPending
+                      {isRejected
+                        ? 'Verification Rejected — Please Try Again'
+                        : isPending
                         ? 'Verification Under Review'
                         : 'Get Verified — Upload Your ID Card'}
                     </h2>
-                    <p className="text-xs text-slate-600 mt-1">
-                      {isPending
+                    <p
+                      className={`text-xs mt-1 ${
+                        isRejected ? 'text-red-700 font-semibold' : 'text-slate-600'
+                      }`}
+                    >
+                      {isRejected
+                        ? 'Kindly Upload your correct ID Card and try again.'
+                        : isPending
                         ? 'Your ID details have been submitted. An admin will review and approve your Verified badge soon.'
                         : 'Before the admin can verify your tutor profile, please provide your ID card type, ID number, and upload a clear photo of your ID card.'}
                     </p>
                   </div>
                   <span
                     className={`shrink-0 text-[11px] font-bold uppercase px-2.5 py-1 rounded-full ${
-                      isPending
+                      isRejected
+                        ? 'bg-red-100 text-red-700'
+                        : isPending
                         ? 'bg-amber-100 text-amber-800'
                         : 'bg-red-100 text-red-700'
                     }`}
@@ -1204,6 +1217,8 @@ function TutorWorkspace({ user, profile }) {
                   >
                     {submittingId
                       ? 'Submitting...'
+                      : isRejected
+                      ? 'Resubmit for Verification'
                       : isPending
                       ? 'Update Verification Details'
                       : 'Submit for Verification'}
