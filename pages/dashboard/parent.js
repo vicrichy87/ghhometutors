@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import Script from 'next/script';
 import { useRouter } from 'next/router';
 import ProtectedRoute from '../../components/ProtectedRoute';
 import EnquiryModal from '../../components/EnquiryModal';
 import { supabase } from '../../lib/supabaseClient';
+
+const SPECIAL_REQUEST_FEE_GHS = 100;
 
 function ParentWorkspace({ user, profile }) {
   const router = useRouter();
@@ -17,12 +20,14 @@ function ParentWorkspace({ user, profile }) {
   const [phoneError, setPhoneError] = useState('');
 
   const [bookings, setBookings] = useState([]);
+  const [specialRequestSub, setSpecialRequestSub] = useState(null);
 
   const [specialRequest, setSpecialRequest] = useState({
     subject: '',
     teacher_preference: '',
     student_level: '',
     preferred_mode: 'in-person',
+    preferred_location: '',
     message: '',
   });
   const [submittingRequest, setSubmittingRequest] = useState(false);
@@ -53,6 +58,17 @@ function ParentWorkspace({ user, profile }) {
         .order('created_at', { ascending: false });
 
       setBookings(reqs || []);
+
+      // Load active GH₵100/month Special Request subscription (separate from GH₵50 / GH₵250 contact access)
+      const { data: activeSubs } = await supabase
+        .from('special_request_subscriptions')
+        .select('*')
+        .eq('user_id', user.id)
+        .gt('expires_at', new Date().toISOString())
+        .order('expires_at', { ascending: false })
+        .limit(1);
+
+      setSpecialRequestSub(activeSubs?.[0] || null);
     }
 
     loadData();
@@ -185,6 +201,15 @@ function ParentWorkspace({ user, profile }) {
     }
   };
 
+  const requiresLocation =
+    specialRequest.preferred_mode === 'in-person' ||
+    specialRequest.preferred_mode === 'both';
+
+  const hasActiveSpecialRequestSub = Boolean(
+    specialRequestSub?.expires_at &&
+      new Date(specialRequestSub.expires_at) > new Date()
+  );
+
   const handleSpecialRequestSubmit = async (e) => {
     e.preventDefault();
     setRequestSuccess('');
@@ -195,52 +220,165 @@ function ParentWorkspace({ user, profile }) {
       return;
     }
 
+    if (requiresLocation && !specialRequest.preferred_location.trim()) {
+      setRequestError('Please enter your preferred location for in-person classes.');
+      return;
+    }
+
+    const customerEmail = (profile?.email || user?.email || '').trim();
+    if (!customerEmail) {
+      setRequestError('A valid email address is required.');
+      return;
+    }
+
+    const saveSpecialRequest = async (paystackRef, isNewSub = false) => {
+      try {
+        if (isNewSub && paystackRef) {
+          const startsAt = new Date();
+          const expiresAt = new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+          const { data: subRow, error: subError } = await supabase
+            .from('special_request_subscriptions')
+            .insert({
+              user_id: user.id,
+              paystack_reference: paystackRef,
+              amount_ghs: SPECIAL_REQUEST_FEE_GHS,
+              starts_at: startsAt.toISOString(),
+              expires_at: expiresAt.toISOString(),
+            })
+            .select()
+            .single();
+
+          if (subError && subError.code !== '23505') {
+            throw subError;
+          }
+
+          if (subRow) {
+            setSpecialRequestSub(subRow);
+          }
+        }
+
+        const activeRef = paystackRef || specialRequestSub?.paystack_reference || 'ACTIVE-SUB';
+        const details = [
+          `Payment Ref: ${activeRef} (GH₵${SPECIAL_REQUEST_FEE_GHS}/month Special Request Pass)`,
+          specialRequest.subject.trim()
+            ? `Subject Needed: ${specialRequest.subject.trim()}`
+            : null,
+          specialRequest.teacher_preference.trim()
+            ? `Teacher Preference: ${specialRequest.teacher_preference.trim()}`
+            : null,
+          specialRequest.student_level.trim()
+            ? `Student Level: ${specialRequest.student_level.trim()}`
+            : null,
+          `Preferred Mode: ${specialRequest.preferred_mode}`,
+          requiresLocation && specialRequest.preferred_location.trim()
+            ? `Preferred Location: ${specialRequest.preferred_location.trim()}`
+            : null,
+          specialRequest.message.trim()
+            ? `Details: ${specialRequest.message.trim()}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        const { error: insertError } = await supabase.from('enquiries').insert({
+          full_name: profile?.full_name || 'Parent',
+          email: customerEmail,
+          phone: phone.trim() || profile?.phone || null,
+          type: 'enquiry',
+          subject: `Special Request: ${specialRequest.subject.trim() || specialRequest.teacher_preference.trim()}`,
+          message: details,
+          status: 'open',
+        });
+
+        if (insertError) throw insertError;
+
+        setSpecialRequest({
+          subject: '',
+          teacher_preference: '',
+          student_level: '',
+          preferred_mode: 'in-person',
+          preferred_location: '',
+          message: '',
+        });
+        setRequestSuccess(
+          isNewSub
+            ? `Payment successful (Ref: ${paystackRef})! Your 30-day Special Request Pass is active — you can now submit unlimited special requests this month.`
+            : 'Special request submitted! Your active monthly Special Request Pass covered this request at no extra charge.'
+        );
+      } catch (err) {
+        setRequestError(
+          err.message ||
+            (paystackRef
+              ? `Payment received, but saving your request failed. Please contact support with ref: ${paystackRef}`
+              : 'Could not submit your special request. Please try again.')
+        );
+      } finally {
+        setSubmittingRequest(false);
+      }
+    };
+
+    // If the parent already has an active GH₵100/month Special Request pass, submit immediately for free
+    if (hasActiveSpecialRequestSub) {
+      setSubmittingRequest(true);
+      await saveSpecialRequest(null, false);
+      return;
+    }
+
+    // Otherwise, charge GH₵100 via Paystack to activate the 30-day Special Request pass
+    const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
+    if (!publicKey) {
+      setRequestError(
+        'Paystack is not configured yet. Add NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY in Vercel environment variables.'
+      );
+      return;
+    }
+
+    if (typeof window === 'undefined' || !window.PaystackPop) {
+      setRequestError('Payment window is still loading. Please try again in a second.');
+      return;
+    }
+
+    const reference = `GHT-SR-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
     setSubmittingRequest(true);
 
     try {
-      const details = [
-        specialRequest.subject.trim()
-          ? `Subject Needed: ${specialRequest.subject.trim()}`
-          : null,
-        specialRequest.teacher_preference.trim()
-          ? `Teacher Preference: ${specialRequest.teacher_preference.trim()}`
-          : null,
-        specialRequest.student_level.trim()
-          ? `Student Level: ${specialRequest.student_level.trim()}`
-          : null,
-        `Preferred Mode: ${specialRequest.preferred_mode}`,
-        specialRequest.message.trim()
-          ? `Details: ${specialRequest.message.trim()}`
-          : null,
-      ]
-        .filter(Boolean)
-        .join('\n');
-
-      const { error: insertError } = await supabase.from('enquiries').insert({
-        full_name: profile?.full_name || 'Parent',
-        email: profile?.email || user?.email || '',
-        phone: phone.trim() || profile?.phone || null,
-        type: 'enquiry',
-        subject: `Special Request: ${specialRequest.subject.trim() || specialRequest.teacher_preference.trim()}`,
-        message: details,
-        status: 'open',
+      const handler = window.PaystackPop.setup({
+        key: publicKey,
+        email: customerEmail,
+        amount: SPECIAL_REQUEST_FEE_GHS * 100, // Paystack expects amount in pesewas
+        currency: 'GHS',
+        ref: reference,
+        metadata: {
+          custom_fields: [
+            {
+              display_name: 'Parent ID',
+              variable_name: 'parent_id',
+              value: String(user.id),
+            },
+            {
+              display_name: 'Subject Needed',
+              variable_name: 'subject',
+              value: specialRequest.subject.trim(),
+            },
+            {
+              display_name: 'Purpose',
+              variable_name: 'purpose',
+              value: 'Parent Special Request Monthly Pass (GH₵100/mo)',
+            },
+          ],
+        },
+        callback: function (response) {
+          saveSpecialRequest(response.reference, true);
+        },
+        onClose: function () {
+          setSubmittingRequest(false);
+        },
       });
 
-      if (insertError) throw insertError;
-
-      setSpecialRequest({
-        subject: '',
-        teacher_preference: '',
-        student_level: '',
-        preferred_mode: 'in-person',
-        message: '',
-      });
-      setRequestSuccess(
-        'Your special request has been submitted! Our team will review it and match you with a suitable tutor shortly.'
-      );
+      handler.openIframe();
     } catch (err) {
-      setRequestError(err.message || 'Could not submit your special request.');
-    } finally {
+      setRequestError(err.message || 'Could not open payment window. Please try again.');
       setSubmittingRequest(false);
     }
   };
@@ -255,6 +393,7 @@ function ParentWorkspace({ user, profile }) {
       <Head>
         <title>Parent Dashboard | GH Home Tutors</title>
       </Head>
+      <Script src="https://js.paystack.co/v1/inline.js" strategy="afterInteractive" />
 
       <div className="min-h-screen bg-[#FAF9F6] text-slate-900">
         <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
@@ -461,10 +600,46 @@ function ParentWorkspace({ user, profile }) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Special Request Form */}
             <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6">
-              <h2 className="text-lg font-bold mb-1">Special Request</h2>
-              <p className="text-xs text-slate-500 mb-4">
-                Need a particular subject or a specific type of teacher? Let us know and we will help find the right match.
-              </p>
+              <div className="flex items-start justify-between gap-2 mb-1">
+                <h2 className="text-lg font-bold">Special Request</h2>
+                <span
+                  className={`shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${
+                    hasActiveSpecialRequestSub
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  }`}
+                >
+                  {hasActiveSpecialRequestSub
+                    ? 'Active Pass'
+                    : `GH₵${SPECIAL_REQUEST_FEE_GHS}/month`}
+                </span>
+              </div>
+              {hasActiveSpecialRequestSub ? (
+                <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                  <p className="font-semibold">
+                    Unlimited Special Requests active until{' '}
+                    {new Date(specialRequestSub.expires_at).toLocaleDateString('en-GB', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </p>
+                  <p className="mt-0.5 text-emerald-800">
+                    Submit as many special requests as you need at no extra cost this month. (Separate from the GH₵50 / GH₵250 tutor contact unlock.)
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 mb-4">
+                  Need a particular subject or a specific type of teacher? Pay{' '}
+                  <span className="font-semibold text-slate-700">
+                    GH₵{SPECIAL_REQUEST_FEE_GHS}/month
+                  </span>{' '}
+                  to submit <span className="font-semibold text-slate-700">unlimited special requests</span> for 30 days.
+                  <span className="block mt-1 text-[11px] text-slate-400">
+                    Note: This is separate from the GH₵50 single tutor unlock and GH₵250/month unlimited tutor contact subscription.
+                  </span>
+                </p>
+              )}
 
               {requestSuccess && (
                 <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
@@ -540,6 +715,8 @@ function ParentWorkspace({ user, profile }) {
                         setSpecialRequest((f) => ({
                           ...f,
                           preferred_mode: e.target.value,
+                          preferred_location:
+                            e.target.value === 'online' ? '' : f.preferred_location,
                         }))
                       }
                       className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
@@ -551,13 +728,34 @@ function ParentWorkspace({ user, profile }) {
                   </div>
                 </div>
 
+                {requiresLocation && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Preferred Location *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. East Legon, Accra (near A&C Mall)"
+                      value={specialRequest.preferred_location}
+                      onChange={(e) =>
+                        setSpecialRequest((f) => ({
+                          ...f,
+                          preferred_location: e.target.value,
+                        }))
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Additional Details
                   </label>
                   <textarea
                     rows={3}
-                    placeholder="Share preferred days/times, location, exam goals, or any other requirements..."
+                    placeholder="Share preferred days/times, exam goals, or any other requirements..."
                     value={specialRequest.message}
                     onChange={(e) =>
                       setSpecialRequest((f) => ({ ...f, message: e.target.value }))
@@ -571,7 +769,13 @@ function ParentWorkspace({ user, profile }) {
                   disabled={submittingRequest}
                   className="w-full bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
                 >
-                  {submittingRequest ? 'Submitting...' : 'Submit Special Request'}
+                  {submittingRequest
+                    ? hasActiveSpecialRequestSub
+                      ? 'Submitting Request...'
+                      : 'Processing Payment...'
+                    : hasActiveSpecialRequestSub
+                    ? 'Submit Special Request (Free with Active Pass)'
+                    : `Pay GH₵${SPECIAL_REQUEST_FEE_GHS}/month & Submit Special Request`}
                 </button>
               </form>
             </section>
