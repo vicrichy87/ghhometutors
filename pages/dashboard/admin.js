@@ -132,6 +132,7 @@ function AdminConsole({ user, profile }) {
   const [bookings, setBookings] = useState([]);
   const [topTutorPayments, setTopTutorPayments] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
+  const [specialRequestSubs, setSpecialRequestSubs] = useState([]);
   const [enquiries, setEnquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
@@ -150,6 +151,7 @@ function AdminConsole({ user, profile }) {
   const [bookingsPage, setBookingsPage] = useState(1);
   const [topTutorsPage, setTopTutorsPage] = useState(1);
   const [subscriptionsPage, setSubscriptionsPage] = useState(1);
+  const [specialRequestSubsPage, setSpecialRequestSubsPage] = useState(1);
   const [specialRequestsPage, setSpecialRequestsPage] = useState(1);
   const [enquiriesPage, setEnquiriesPage] = useState(1);
   // State for viewing tutor ID card modal
@@ -205,6 +207,7 @@ function AdminConsole({ user, profile }) {
           { data: bookingRows },
           { data: topPaymentRows, error: tpErr },
           { data: subscriptionRows, error: subErr },
+          { data: specialSubRows, error: srSubErr },
           { data: enquiryRows },
         ] = await Promise.all([
           fetchAllRows('profiles', 'created_at', false),
@@ -212,6 +215,7 @@ function AdminConsole({ user, profile }) {
           fetchAllRows('booking_requests', 'created_at', false),
           fetchAllRows('top_tutor_payments', 'created_at', false),
           fetchAllRows('monthly_subscriptions', 'created_at', false),
+          fetchAllRows('special_request_subscriptions', 'created_at', false),
           fetchAllRows('enquiries', 'created_at', false),
         ]);
 
@@ -219,6 +223,7 @@ function AdminConsole({ user, profile }) {
         if (tErr) throw tErr;
         if (tpErr) throw tpErr;
         if (subErr) throw subErr;
+        if (srSubErr) throw srSubErr;
 
         const profileList = profileRows || [];
         const profileMap = {};
@@ -241,11 +246,17 @@ function AdminConsole({ user, profile }) {
           profile: profileMap[sub.user_id] || null,
         }));
 
+        const enrichedSpecialRequestSubs = (specialSubRows || []).map((sub) => ({
+          ...sub,
+          profile: profileMap[sub.user_id] || null,
+        }));
+
         setUsers(profileList);
         setTutors(enrichedTutors);
         setBookings(bookingRows || []);
         setTopTutorPayments(enrichedTopPayments);
         setSubscriptions(enrichedSubscriptions);
+        setSpecialRequestSubs(enrichedSpecialRequestSubs);
         setEnquiries(enquiryRows || []);
       } catch (err) {
         setError(err.message || 'Could not load admin data.');
@@ -334,6 +345,11 @@ function AdminConsole({ user, profile }) {
     subscriptionsPage * ITEMS_PER_PAGE
   );
 
+  const paginatedSpecialRequestSubs = specialRequestSubs.slice(
+    (specialRequestSubsPage - 1) * ITEMS_PER_PAGE,
+    specialRequestSubsPage * ITEMS_PER_PAGE
+  );
+
   // Separate Parent Special Requests (subject starts with "Special Request:") from general enquiries
   const specialRequests = useMemo(
     () =>
@@ -375,6 +391,13 @@ function AdminConsole({ user, profile }) {
       (sub) => sub.expires_at && new Date(sub.expires_at) > now
     ).length;
   }, [subscriptions]);
+
+  const activeSpecialRequestSubsCount = useMemo(() => {
+    const now = new Date();
+    return specialRequestSubs.filter(
+      (sub) => sub.expires_at && new Date(sub.expires_at) > now
+    ).length;
+  }, [specialRequestSubs]);
 
   const updateEnquiryStatus = async (enquiryId, status) => {
     setMessage('');
@@ -480,7 +503,7 @@ function AdminConsole({ user, profile }) {
 
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
           {/* Summary Stats (Clickable) */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
             <button
               type="button"
               onClick={() => {
@@ -498,78 +521,17 @@ function AdminConsole({ user, profile }) {
             <button
               type="button"
               onClick={() => {
-                setTutorStatusFilter('all');
-                setTutorIdFilter('all');
-                setTutorSearch('');
-                setTutorsPage(1);
-                scrollToSection('admin-tutors-section');
+                setSpecialRequestSubsPage(1);
+                scrollToSection('admin-special-request-subs-section');
               }}
-              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+              className="text-left bg-gradient-to-br from-indigo-50 to-white rounded-2xl border border-indigo-300 p-5 hover:border-indigo-500 hover:shadow-md transition cursor-pointer"
             >
-              <p className="text-xs font-semibold text-slate-500 uppercase">Total Tutors</p>
-              <p className="text-2xl font-extrabold text-slate-900 mt-1">{tutors.length}</p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setTutorStatusFilter('verified');
-                setTutorIdFilter('all');
-                setTutorSearch('');
-                setTutorsPage(1);
-                scrollToSection('admin-tutors-section');
-              }}
-              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
-            >
-              <p className="text-xs font-semibold text-slate-500 uppercase">Verified Tutors</p>
-              <p className="text-2xl font-extrabold text-emerald-700 mt-1">
-                {tutors.filter((t) => t.verification_status === 'verified').length}
+              <p className="text-xs font-semibold text-indigo-800 uppercase">SR Pass Subs</p>
+              <p className="text-2xl font-extrabold text-indigo-950 mt-1">
+                {activeSpecialRequestSubsCount}
               </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setBookingsPage(1);
-                scrollToSection('admin-bookings-section');
-              }}
-              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
-            >
-              <p className="text-xs font-semibold text-slate-500 uppercase">Lesson Requests</p>
-              <p className="text-2xl font-extrabold text-slate-900 mt-1">{bookings.length}</p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setTopTutorsPage(1);
-                scrollToSection('admin-top-tutors-section');
-              }}
-              className="text-left bg-gradient-to-br from-amber-50 to-white rounded-2xl border border-amber-300 p-5 hover:border-amber-500 hover:shadow-md transition cursor-pointer"
-            >
-              <p className="text-xs font-semibold text-amber-800 uppercase">★ Top Tutors</p>
-              <p className="text-2xl font-extrabold text-amber-950 mt-1">
-                {activeTopTutorCount}
-              </p>
-              <p className="text-[11px] text-amber-700 mt-0.5">
-                {topTutorPayments.length} total paid
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSubscriptionsPage(1);
-                scrollToSection('admin-subscriptions-section');
-              }}
-              className="text-left bg-gradient-to-br from-emerald-50 to-white rounded-2xl border border-emerald-300 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
-            >
-              <p className="text-xs font-semibold text-emerald-800 uppercase">Subscriptions</p>
-              <p className="text-2xl font-extrabold text-emerald-950 mt-1">
-                {activeSubscriptionsCount}
-              </p>
-              <p className="text-[11px] text-emerald-700 mt-0.5">
-                {subscriptions.length} total paid
+              <p className="text-[11px] text-indigo-700 mt-0.5">
+                {specialRequestSubs.length} total paid
               </p>
             </button>
 
@@ -978,6 +940,112 @@ function AdminConsole({ user, profile }) {
                   totalItems={subscriptions.length}
                   perPage={ITEMS_PER_PAGE}
                   onPageChange={setSubscriptionsPage}
+                />
+              </section>
+
+              {/* Special Request Monthly Pass Subscribers (Paginated: 10 per page) */}
+              <section
+                id="admin-special-request-subs-section"
+                className="bg-white rounded-2xl border border-indigo-200 p-6 scroll-mt-20"
+              >
+                <div className="mb-5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Special Request Pass Subscribers ({specialRequestSubs.length})
+                    </h2>
+                    <span className="inline-flex items-center rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200 px-2 py-0.5 text-[11px] font-bold">
+                      GH₵100/mo
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Parents who subscribed to the GH₵100/month unlimited Special Request Pass, with start and expiry dates.
+                  </p>
+                </div>
+
+                {paginatedSpecialRequestSubs.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No Special Request Pass subscribers yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">Subscriber</th>
+                          <th className="py-2.5 pr-4">Role</th>
+                          <th className="py-2.5 pr-4">Amount</th>
+                          <th className="py-2.5 pr-4">Start Date</th>
+                          <th className="py-2.5 pr-4">Expires On</th>
+                          <th className="py-2.5 pr-4">Reference</th>
+                          <th className="py-2.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedSpecialRequestSubs.map((sub) => {
+                          const isActive =
+                            sub.expires_at && new Date(sub.expires_at) > new Date();
+                          const startDate = sub.starts_at || sub.created_at;
+                          return (
+                            <tr key={sub.id} className="hover:bg-indigo-50/30">
+                              <td className="py-3 pr-4">
+                                <p className="font-semibold text-slate-900">
+                                  {sub.profile?.full_name || 'Unnamed User'}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {sub.profile?.email || '—'}
+                                </p>
+                              </td>
+                              <td className="py-3 pr-4 capitalize text-slate-700">
+                                {sub.profile?.role || '—'}
+                              </td>
+                              <td className="py-3 pr-4 font-semibold text-slate-900 whitespace-nowrap">
+                                GH₵{Number(sub.amount_ghs || 100).toFixed(0)}
+                              </td>
+                              <td className="py-3 pr-4 text-slate-700 whitespace-nowrap">
+                                {startDate
+                                  ? new Date(startDate).toLocaleDateString('en-GB', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })
+                                  : '—'}
+                              </td>
+                              <td className="py-3 pr-4 text-slate-700 whitespace-nowrap">
+                                {sub.expires_at
+                                  ? new Date(sub.expires_at).toLocaleDateString('en-GB', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })
+                                  : '—'}
+                              </td>
+                              <td className="py-3 pr-4 text-xs font-mono text-slate-500">
+                                {sub.paystack_reference || '—'}
+                              </td>
+                              <td className="py-3">
+                                <span
+                                  className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                                    isActive
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {isActive ? 'Active' : 'Expired'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={specialRequestSubsPage}
+                  totalItems={specialRequestSubs.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setSpecialRequestSubsPage}
                 />
               </section>
 
