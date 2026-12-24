@@ -6,6 +6,36 @@ import ProtectedRoute from '../../components/ProtectedRoute';
 import { supabase } from '../../lib/supabaseClient';
 
 const ITEMS_PER_PAGE = 10;
+const SUPABASE_BATCH_SIZE = 1000;
+
+async function fetchAllRows(table, orderColumn = 'created_at', ascending = false) {
+  let allRows = [];
+  let from = 0;
+
+  while (true) {
+    const to = from + SUPABASE_BATCH_SIZE - 1;
+    const { data, error } = await supabase
+      .from(table)
+      .select('*')
+      .order(orderColumn, { ascending })
+      .range(from, to);
+
+    if (error) {
+      return { data: null, error };
+    }
+
+    const batch = data || [];
+    allRows = allRows.concat(batch);
+
+    if (batch.length < SUPABASE_BATCH_SIZE) {
+      break;
+    }
+
+    from += SUPABASE_BATCH_SIZE;
+  }
+
+  return { data: allRows, error: null };
+}
 
 function Pagination({ currentPage, totalItems, perPage, onPageChange }) {
   const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
@@ -67,6 +97,7 @@ function AdminConsole({ user, profile }) {
   const [topTutorPayments, setTopTutorPayments] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
   const [enquiries, setEnquiries] = useState([]);
+  const [hubRegistrations, setHubRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -86,7 +117,7 @@ function AdminConsole({ user, profile }) {
   const [subscriptionsPage, setSubscriptionsPage] = useState(1);
   const [specialRequestsPage, setSpecialRequestsPage] = useState(1);
   const [enquiriesPage, setEnquiriesPage] = useState(1);
-
+  const [hubPage, setHubPage] = useState(1);
   // State for viewing tutor ID card modal
   const [viewingIdTutor, setViewingIdTutor] = useState(null);
   const [idCardSignedUrl, setIdCardSignedUrl] = useState('');
@@ -142,30 +173,12 @@ function AdminConsole({ user, profile }) {
           { data: subscriptionRows, error: subErr },
           { data: enquiryRows },
         ] = await Promise.all([
-          supabase
-            .from('profiles')
-            .select('*')
-            .order('created_at', { ascending: false }),
-          supabase
-            .from('tutor_profiles')
-            .select('*')
-            .order('updated_at', { ascending: false }),
-          supabase
-            .from('booking_requests')
-            .select('*')
-            .order('created_at', { ascending: false }),
-          supabase
-            .from('top_tutor_payments')
-            .select('*')
-            .order('created_at', { ascending: false }),
-          supabase
-            .from('monthly_subscriptions')
-            .select('*')
-            .order('created_at', { ascending: false }),
-          supabase
-            .from('enquiries')
-            .select('*')
-            .order('created_at', { ascending: false }),
+          fetchAllRows('profiles', 'created_at', false),
+          fetchAllRows('tutor_profiles', 'updated_at', false),
+          fetchAllRows('booking_requests', 'created_at', false),
+          fetchAllRows('top_tutor_payments', 'created_at', false),
+          fetchAllRows('monthly_subscriptions', 'created_at', false),
+          fetchAllRows('enquiries', 'created_at', false),
         ]);
 
         if (pErr) throw pErr;
@@ -200,6 +213,7 @@ function AdminConsole({ user, profile }) {
         setTopTutorPayments(enrichedTopPayments);
         setSubscriptions(enrichedSubscriptions);
         setEnquiries(enquiryRows || []);
+        setHubRegistrations(hubRows || []);
       } catch (err) {
         setError(err.message || 'Could not load admin data.');
       } finally {
@@ -315,32 +329,28 @@ function AdminConsole({ user, profile }) {
     enquiriesPage * ITEMS_PER_PAGE
   );
 
-  const activeTopTutorCount = topTutorPayments.filter(
-    (tp) => tp.expires_at && new Date(tp.expires_at) > new Date()
-  ).length;
+  const paginatedHubRegistrations = hubRegistrations.slice(
+    (hubPage - 1) * ITEMS_PER_PAGE,
+    hubPage * ITEMS_PER_PAGE
+  );
 
-  const activeSubscriptionsCount = subscriptions.filter(
-    (sub) => sub.expires_at && new Date(sub.expires_at) > new Date()
-  ).length;
-
-  const updateEnquiryStatus = async (enquiryId, status) => {
+  const updateHubStatus = async (regId, status) => {
     setMessage('');
     setError('');
-
     const { error: updateErr } = await supabase
-      .from('enquiries')
+      .from('remedial_vocational_registrations')
       .update({ status })
-      .eq('id', enquiryId);
+      .eq('id', regId);
 
     if (updateErr) {
       setError(updateErr.message);
       return;
     }
 
-    setEnquiries((prev) =>
-      prev.map((item) => (item.id === enquiryId ? { ...item, status } : item))
+    setHubRegistrations((prev) =>
+      prev.map((item) => (item.id === regId ? { ...item, status } : item))
     );
-    setMessage(`Enquiry marked as "${status}".`);
+    setMessage(`Hub registration marked as "${status}".`);
   };
 
   const updateUserActive = async (targetUser) => {
@@ -535,6 +545,23 @@ function AdminConsole({ user, profile }) {
               </p>
               <p className="text-[11px] text-sky-700 mt-0.5">
                 {specialRequests.filter((r) => r.status !== 'resolved').length} open
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setHubPage(1);
+                scrollToSection('admin-hub-section');
+              }}
+              className="text-left bg-gradient-to-br from-orange-50 to-white rounded-2xl border border-orange-300 p-5 hover:border-orange-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-orange-800 uppercase">Hub Signups</p>
+              <p className="text-2xl font-extrabold text-orange-950 mt-1">
+                {hubRegistrations.length}
+              </p>
+              <p className="text-[11px] text-orange-700 mt-0.5">
+                {hubRegistrations.filter((r) => r.status === 'pending').length} pending
               </p>
             </button>
           </div>
@@ -1333,6 +1360,138 @@ function AdminConsole({ user, profile }) {
                   totalItems={regularEnquiries.length}
                   perPage={ITEMS_PER_PAGE}
                   onPageChange={setEnquiriesPage}
+                />
+              </section>
+
+              {/* Remedial / Vocational Hub Registrations (Paginated: 10 per page) */}
+              <section
+                id="admin-hub-section"
+                className="bg-white rounded-2xl border border-orange-200 p-6 scroll-mt-20"
+              >
+                <div className="mb-5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Remedial / Vocational Hub Registrations ({hubRegistrations.length})
+                    </h2>
+                    <span className="inline-flex items-center rounded-full bg-orange-100 text-orange-800 border border-orange-200 px-2 py-0.5 text-[11px] font-bold">
+                      GH₵200
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    All students and parents who registered and paid for Remedial (Online) or Vocational (In-Person).
+                  </p>
+                </div>
+
+                {paginatedHubRegistrations.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No Remedial or Vocational Hub registrations yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">Learner</th>
+                          <th className="py-2.5 pr-4">Programme</th>
+                          <th className="py-2.5 pr-4">Details</th>
+                          <th className="py-2.5 pr-4">Registered By</th>
+                          <th className="py-2.5 pr-4">Reference</th>
+                          <th className="py-2.5 pr-4">Status</th>
+                          <th className="py-2.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedHubRegistrations.map((reg) => (
+                          <tr key={reg.id} className="hover:bg-orange-50/30">
+                            <td className="py-3 pr-4">
+                              <p className="font-semibold text-slate-900">
+                                {reg.learner_name}
+                              </p>
+                              <p className="text-xs text-slate-500 capitalize">
+                                {reg.learner_sex || '—'}
+                                {reg.learner_dob ? ` • DOB: ${reg.learner_dob}` : ''}
+                              </p>
+                              {reg.learner_location && (
+                                <p className="text-xs text-slate-500">
+                                  {reg.learner_location}
+                                </p>
+                              )}
+                            </td>
+                            <td className="py-3 pr-4">
+                              <span
+                                className={`inline-block text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full ${
+                                  reg.program_type === 'vocational'
+                                    ? 'bg-amber-100 text-amber-900'
+                                    : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {reg.program_type} ({reg.delivery_mode})
+                              </span>
+                              {reg.vocational_program && (
+                                <p className="text-xs font-medium text-slate-700 mt-1">
+                                  {reg.vocational_program}
+                                </p>
+                              )}
+                            </td>
+                            <td className="py-3 pr-4 text-xs text-slate-600">
+                              <p>{reg.contact_email || '—'}</p>
+                              <p>{reg.contact_phone || '—'}</p>
+                            </td>
+                            <td className="py-3 pr-4 text-xs text-slate-600">
+                              {reg.registering_for_self ? (
+                                <span className="font-medium text-slate-700">Self ({reg.user_role})</span>
+                              ) : (
+                                <span className="font-medium text-sky-700">Someone else ({reg.user_role})</span>
+                              )}
+                            </td>
+                            <td className="py-3 pr-4 text-xs font-mono text-slate-500">
+                              {reg.paystack_reference}
+                            </td>
+                            <td className="py-3 pr-4">
+                              <span
+                                className={`text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full ${
+                                  reg.status === 'assigned'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : reg.status === 'completed'
+                                    ? 'bg-sky-50 text-sky-700'
+                                    : 'bg-amber-50 text-amber-700'
+                                }`}
+                              >
+                                {reg.status}
+                              </span>
+                            </td>
+                            <td className="py-3 text-right whitespace-nowrap">
+                              {reg.status === 'pending' && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateHubStatus(reg.id, 'assigned')}
+                                  className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
+                                >
+                                  Mark Assigned
+                                </button>
+                              )}
+                              {reg.status === 'assigned' && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateHubStatus(reg.id, 'completed')}
+                                  className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+                                >
+                                  Complete
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={hubPage}
+                  totalItems={hubRegistrations.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setHubPage}
                 />
               </section>
             </>
