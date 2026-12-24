@@ -44,11 +44,25 @@ function Pagination({ currentPage, totalItems, perPage, onPageChange }) {
   const start = (currentPage - 1) * perPage + 1;
   const end = Math.min(currentPage * perPage, totalItems);
 
+  // Group pagination buttons into blocks of 10 (e.g. 1–10, 11–20, 21–30)
+  const PAGES_PER_GROUP = 10;
+  const currentGroup = Math.floor((currentPage - 1) / PAGES_PER_GROUP);
+  const groupStartPage = currentGroup * PAGES_PER_GROUP + 1;
+  const groupEndPage = Math.min(groupStartPage + PAGES_PER_GROUP - 1, totalPages);
+  const visiblePageNumbers = Array.from(
+    { length: groupEndPage - groupStartPage + 1 },
+    (_, i) => groupStartPage + i
+  );
+
   return (
     <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
       <p className="text-xs text-slate-500">
         Showing <span className="font-semibold text-slate-900">{start}–{end}</span> of{' '}
         <span className="font-semibold text-slate-900">{totalItems}</span>
+        <span className="ml-2 text-slate-400">
+          (Page <span className="font-semibold text-slate-700">{currentPage}</span> of{' '}
+          <span className="font-semibold text-slate-700">{totalPages}</span>)
+        </span>
       </p>
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -61,7 +75,18 @@ function Pagination({ currentPage, totalItems, perPage, onPageChange }) {
           &larr; Prev
         </button>
 
-        {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+        {groupStartPage > 1 && (
+          <button
+            type="button"
+            onClick={() => onPageChange(groupStartPage - 1)}
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+            title={`Go to pages ${Math.max(1, groupStartPage - PAGES_PER_GROUP)}–${groupStartPage - 1}`}
+          >
+            &laquo; {Math.max(1, groupStartPage - PAGES_PER_GROUP)}–{groupStartPage - 1}
+          </button>
+        )}
+
+        {visiblePageNumbers.map((page) => (
           <button
             key={page}
             type="button"
@@ -75,6 +100,17 @@ function Pagination({ currentPage, totalItems, perPage, onPageChange }) {
             {page}
           </button>
         ))}
+
+        {groupEndPage < totalPages && (
+          <button
+            type="button"
+            onClick={() => onPageChange(groupEndPage + 1)}
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+            title={`Go to pages ${groupEndPage + 1}–${Math.min(groupEndPage + PAGES_PER_GROUP, totalPages)}`}
+          >
+            {groupEndPage + 1}–{Math.min(groupEndPage + PAGES_PER_GROUP, totalPages)} &raquo;
+          </button>
+        )}
 
         <button
           type="button"
