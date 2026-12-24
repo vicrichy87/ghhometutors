@@ -423,6 +423,9 @@ function StudentWorkspace({ user, profile }) {
                   )}
                 </div>
               </div>
+            </div>
+          </section>
+
           <section
             id="lesson-requests-section"
             className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
