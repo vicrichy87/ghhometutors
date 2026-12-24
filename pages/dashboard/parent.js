@@ -625,7 +625,7 @@ function ParentWorkspace({ user, profile }) {
                     })}
                   </p>
                   <p className="mt-0.5 text-emerald-800">
-                    Submit as many special requests as you need at no extra cost this month. (Separate from the GH₵50 / GH₵250 tutor contact unlock.)
+                    Submit as many special requests as you need at no extra cost this month.
                   </p>
                 </div>
               ) : (
@@ -635,9 +635,6 @@ function ParentWorkspace({ user, profile }) {
                     GH₵{SPECIAL_REQUEST_FEE_GHS}/month
                   </span>{' '}
                   to submit <span className="font-semibold text-slate-700">unlimited special requests</span> for 30 days.
-                  <span className="block mt-1 text-[11px] text-slate-400">
-                    Note: This is separate from the GH₵50 single tutor unlock and GH₵250/month unlimited tutor contact subscription.
-                  </span>
                 </p>
               )}
 
