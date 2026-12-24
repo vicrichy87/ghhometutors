@@ -84,6 +84,7 @@ function AdminConsole({ user, profile }) {
   const [bookingsPage, setBookingsPage] = useState(1);
   const [topTutorsPage, setTopTutorsPage] = useState(1);
   const [subscriptionsPage, setSubscriptionsPage] = useState(1);
+  const [specialRequestsPage, setSpecialRequestsPage] = useState(1);
   const [enquiriesPage, setEnquiriesPage] = useState(1);
 
   // State for viewing tutor ID card modal
@@ -137,8 +138,8 @@ function AdminConsole({ user, profile }) {
           { data: profileRows, error: pErr },
           { data: tutorRows, error: tErr },
           { data: bookingRows },
-          { data: topPaymentRows },
-          { data: subscriptionRows },
+          { data: topPaymentRows, error: tpErr },
+          { data: subscriptionRows, error: subErr },
           { data: enquiryRows },
         ] = await Promise.all([
           supabase
@@ -169,8 +170,8 @@ function AdminConsole({ user, profile }) {
 
         if (pErr) throw pErr;
         if (tErr) throw tErr;
-
-        const profileList = profileRows || [];
+        if (tpErr) throw tpErr;
+        if (subErr) throw subErr;
         const profileMap = {};
         profileList.forEach((p) => {
           profileMap[p.id] = p;
@@ -284,7 +285,30 @@ function AdminConsole({ user, profile }) {
     subscriptionsPage * ITEMS_PER_PAGE
   );
 
-  const paginatedEnquiries = enquiries.slice(
+  // Separate Parent Special Requests (subject starts with "Special Request:") from general enquiries
+  const specialRequests = useMemo(
+    () =>
+      enquiries.filter((item) =>
+        (item.subject || '').toLowerCase().startsWith('special request:')
+      ),
+    [enquiries]
+  );
+
+  const regularEnquiries = useMemo(
+    () =>
+      enquiries.filter(
+        (item) =>
+          !(item.subject || '').toLowerCase().startsWith('special request:')
+      ),
+    [enquiries]
+  );
+
+  const paginatedSpecialRequests = specialRequests.slice(
+    (specialRequestsPage - 1) * ITEMS_PER_PAGE,
+    specialRequestsPage * ITEMS_PER_PAGE
+  );
+
+  const paginatedEnquiries = regularEnquiries.slice(
     (enquiriesPage - 1) * ITEMS_PER_PAGE,
     enquiriesPage * ITEMS_PER_PAGE
   );
@@ -402,7 +426,7 @@ function AdminConsole({ user, profile }) {
 
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
           {/* Summary Stats (Clickable) */}
-          <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-4">
             <button
               type="button"
               onClick={() => {
@@ -492,6 +516,23 @@ function AdminConsole({ user, profile }) {
               </p>
               <p className="text-[11px] text-emerald-700 mt-0.5">
                 {subscriptions.length} total paid
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSpecialRequestsPage(1);
+                scrollToSection('admin-special-requests-section');
+              }}
+              className="text-left bg-gradient-to-br from-sky-50 to-white rounded-2xl border border-sky-300 p-5 hover:border-sky-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-sky-800 uppercase">Special Requests</p>
+              <p className="text-2xl font-extrabold text-sky-950 mt-1">
+                {specialRequests.length}
+              </p>
+              <p className="text-[11px] text-sky-700 mt-0.5">
+                {specialRequests.filter((r) => r.status !== 'resolved').length} open
               </p>
             </button>
           </div>
@@ -1065,6 +1106,116 @@ function AdminConsole({ user, profile }) {
                 />
               </section>
 
+              {/* Parent Special Requests (Paginated: 10 per page) */}
+              <section
+                id="admin-special-requests-section"
+                className="bg-white rounded-2xl border border-sky-200 p-6 scroll-mt-20"
+              >
+                <div className="mb-5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Parent Special Requests ({specialRequests.length})
+                    </h2>
+                    <span className="inline-flex items-center rounded-full bg-sky-100 text-sky-800 border border-sky-200 px-2 py-0.5 text-[11px] font-bold">
+                      Custom Tutor Match
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Custom tutor and subject requests submitted by parents from their dashboard.
+                  </p>
+                </div>
+
+                {paginatedSpecialRequests.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-6 text-center">
+                    No special requests from parents yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 pr-4">Parent</th>
+                          <th className="py-2.5 pr-4">Request</th>
+                          <th className="py-2.5 pr-4">Details</th>
+                          <th className="py-2.5 pr-4">Date</th>
+                          <th className="py-2.5 pr-4">Status</th>
+                          <th className="py-2.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedSpecialRequests.map((item) => (
+                          <tr key={item.id} className="hover:bg-sky-50/30">
+                            <td className="py-3 pr-4">
+                              <p className="font-semibold text-slate-900">
+                                {item.full_name}
+                              </p>
+                              <p className="text-xs text-slate-500">{item.email}</p>
+                              {item.phone && (
+                                <p className="text-xs text-slate-500">{item.phone}</p>
+                              )}
+                            </td>
+                            <td className="py-3 pr-4 font-semibold text-sky-900">
+                              {(item.subject || '').replace(/^Special Request:\s*/i, '') || '—'}
+                            </td>
+                            <td className="py-3 pr-4 max-w-sm">
+                              <p className="text-xs text-slate-700 whitespace-pre-line leading-relaxed">
+                                {item.message}
+                              </p>
+                            </td>
+                            <td className="py-3 pr-4 text-xs text-slate-500 whitespace-nowrap">
+                              {item.created_at
+                                ? new Date(item.created_at).toLocaleDateString('en-GB', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    year: 'numeric',
+                                  })
+                                : '—'}
+                            </td>
+                            <td className="py-3 pr-4">
+                              <span
+                                className={`text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full ${
+                                  item.status === 'resolved'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-amber-50 text-amber-700'
+                                }`}
+                              >
+                                {item.status}
+                              </span>
+                            </td>
+                            <td className="py-3 text-right whitespace-nowrap">
+                              {item.status !== 'resolved' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => updateEnquiryStatus(item.id, 'resolved')}
+                                  className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
+                                >
+                                  Mark Resolved
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => updateEnquiryStatus(item.id, 'open')}
+                                  className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+                                >
+                                  Reopen
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <Pagination
+                  currentPage={specialRequestsPage}
+                  totalItems={specialRequests.length}
+                  perPage={ITEMS_PER_PAGE}
+                  onPageChange={setSpecialRequestsPage}
+                />
+              </section>
+
               {/* Enquiries & Complaints (Paginated: 10 per page) */}
               <section
                 id="admin-enquiries-section"
@@ -1072,7 +1223,7 @@ function AdminConsole({ user, profile }) {
               >
                 <div className="mb-5">
                   <h2 className="text-lg font-bold text-slate-900">
-                    Enquiries &amp; Complaints ({enquiries.length})
+                    Enquiries &amp; Complaints ({regularEnquiries.length})
                   </h2>
                   <p className="text-xs text-slate-500">
                     Messages submitted by visitors from the home page contact form.
@@ -1177,7 +1328,7 @@ function AdminConsole({ user, profile }) {
 
                 <Pagination
                   currentPage={enquiriesPage}
-                  totalItems={enquiries.length}
+                  totalItems={regularEnquiries.length}
                   perPage={ITEMS_PER_PAGE}
                   onPageChange={setEnquiriesPage}
                 />
