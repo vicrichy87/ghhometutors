@@ -172,6 +172,7 @@ function AdminConsole({ user, profile }) {
           { data: topPaymentRows, error: tpErr },
           { data: subscriptionRows, error: subErr },
           { data: enquiryRows },
+          { data: hubRows },
         ] = await Promise.all([
           fetchAllRows('profiles', 'created_at', false),
           fetchAllRows('tutor_profiles', 'updated_at', false),
@@ -179,6 +180,7 @@ function AdminConsole({ user, profile }) {
           fetchAllRows('top_tutor_payments', 'created_at', false),
           fetchAllRows('monthly_subscriptions', 'created_at', false),
           fetchAllRows('enquiries', 'created_at', false),
+          fetchAllRows('remedial_vocational_registrations', 'created_at', false),
         ]);
 
         if (pErr) throw pErr;
@@ -333,6 +335,39 @@ function AdminConsole({ user, profile }) {
     (hubPage - 1) * ITEMS_PER_PAGE,
     hubPage * ITEMS_PER_PAGE
   );
+
+  const activeTopTutorCount = useMemo(() => {
+    const now = new Date();
+    return topTutorPayments.filter(
+      (tp) => tp.expires_at && new Date(tp.expires_at) > now
+    ).length;
+  }, [topTutorPayments]);
+
+  const activeSubscriptionsCount = useMemo(() => {
+    const now = new Date();
+    return subscriptions.filter(
+      (sub) => sub.expires_at && new Date(sub.expires_at) > now
+    ).length;
+  }, [subscriptions]);
+
+  const updateEnquiryStatus = async (enquiryId, status) => {
+    setMessage('');
+    setError('');
+    const { error: updateErr } = await supabase
+      .from('enquiries')
+      .update({ status })
+      .eq('id', enquiryId);
+
+    if (updateErr) {
+      setError(updateErr.message);
+      return;
+    }
+
+    setEnquiries((prev) =>
+      prev.map((item) => (item.id === enquiryId ? { ...item, status } : item))
+    );
+    setMessage(`Status updated to "${status}".`);
+  };
 
   const updateHubStatus = async (regId, status) => {
     setMessage('');
