@@ -172,6 +172,8 @@ function AdminConsole({ user, profile }) {
         if (tErr) throw tErr;
         if (tpErr) throw tpErr;
         if (subErr) throw subErr;
+
+        const profileList = profileRows || [];
         const profileMap = {};
         profileList.forEach((p) => {
           profileMap[p.id] = p;
