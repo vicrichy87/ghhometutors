@@ -521,6 +521,98 @@ function AdminConsole({ user, profile }) {
             <button
               type="button"
               onClick={() => {
+                setTutorStatusFilter('all');
+                setTutorIdFilter('all');
+                setTutorSearch('');
+                setTutorsPage(1);
+                scrollToSection('admin-tutors-section');
+              }}
+              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-slate-500 uppercase">Tutors</p>
+              <p className="text-2xl font-extrabold text-slate-900 mt-1">{tutors.length}</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTutorStatusFilter('verified');
+                setTutorIdFilter('all');
+                setTutorSearch('');
+                setTutorsPage(1);
+                scrollToSection('admin-tutors-section');
+              }}
+              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-slate-500 uppercase">Verified</p>
+              <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+                {tutors.filter((t) => t.verification_status === 'verified').length}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTopTutorsPage(1);
+                scrollToSection('admin-top-tutors-section');
+              }}
+              className="text-left bg-gradient-to-br from-amber-50 to-white rounded-2xl border border-amber-300 p-5 hover:border-amber-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-amber-800 uppercase">Top Tutors</p>
+              <p className="text-2xl font-extrabold text-amber-950 mt-1">
+                {activeTopTutorCount}
+              </p>
+              <p className="text-[11px] text-amber-700 mt-0.5">
+                {topTutorPayments.length} total paid
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSubscriptionsPage(1);
+                scrollToSection('admin-subscriptions-section');
+              }}
+              className="text-left bg-gradient-to-br from-emerald-50 to-white rounded-2xl border border-emerald-300 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-emerald-800 uppercase">Subscriptions</p>
+              <p className="text-2xl font-extrabold text-emerald-950 mt-1">
+                {activeSubscriptionsCount}
+              </p>
+              <p className="text-[11px] text-emerald-700 mt-0.5">
+                {subscriptions.length} total paid
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setBookingsPage(1);
+                scrollToSection('admin-bookings-section');
+              }}
+              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-slate-500 uppercase">Requests</p>
+              <p className="text-2xl font-extrabold text-slate-900 mt-1">{bookings.length}</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEnquiriesPage(1);
+                scrollToSection('admin-enquiries-section');
+              }}
+              className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-500 hover:shadow-md transition cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-slate-500 uppercase">Enquiries</p>
+              <p className="text-2xl font-extrabold text-slate-900 mt-1">
+                {regularEnquiries.length}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setSpecialRequestSubsPage(1);
                 scrollToSection('admin-special-request-subs-section');
               }}
