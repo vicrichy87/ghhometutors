@@ -183,6 +183,17 @@ function TutorWorkspace({ user, profile }) {
   const [message, setMessage] = useState('');
   const [showEnquiryModal, setShowEnquiryModal] = useState(false);
   const [showTopTutorAd, setShowTopTutorAd] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const scrollToSection = (sectionId) => {
+    setMobileMenuOpen(false);
+    if (typeof document !== 'undefined') {
+      const el = document.getElementById(sectionId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  };
 
   useEffect(() => {
     async function loadData() {
@@ -623,12 +634,14 @@ function TutorWorkspace({ user, profile }) {
       </Head>
       <Script src="https://js.paystack.co/v1/inline.js" strategy="afterInteractive" />
       <div className="min-h-screen bg-[#FAF9F6] text-slate-900">
-        <header className="bg-white border-b border-slate-200">
+        <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
           <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
             <Link href="/" className="font-bold text-slate-900">
               GH Home <span className="text-emerald-700">Tutors</span>
             </Link>
-            <div className="flex items-center gap-4 text-sm">
+
+            {/* Desktop Nav */}
+            <div className="hidden md:flex items-center gap-4 text-sm">
               <button
                 type="button"
                 onClick={() => setShowEnquiryModal(true)}
@@ -646,7 +659,78 @@ function TutorWorkspace({ user, profile }) {
                 Sign out
               </button>
             </div>
+
+            {/* Mobile Controls */}
+            <div className="flex md:hidden items-center gap-2">
+              <button
+                onClick={handleSignOut}
+                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium hover:bg-slate-50"
+              >
+                Sign out
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-label="Toggle dashboard menu"
+                aria-expanded={mobileMenuOpen}
+                className="inline-flex items-center justify-center p-2 rounded-xl text-slate-700 hover:bg-slate-100 transition"
+              >
+                {mobileMenuOpen ? (
+                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                ) : (
+                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                )}
+              </button>
+            </div>
           </div>
+
+          {/* Mobile Hamburger Dropdown Menu */}
+          {mobileMenuOpen && (
+            <nav
+              aria-label="Mobile tutor navigation"
+              className="md:hidden border-t border-slate-200 bg-white shadow-lg"
+            >
+              <div className="max-w-6xl mx-auto px-4 py-3 flex flex-col gap-1 text-sm font-semibold text-slate-700">
+                <Link
+                  href="/tutors"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 rounded-xl hover:bg-slate-100 transition"
+                >
+                  Public Directory
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setShowEnquiryModal(true);
+                  }}
+                  className="text-left px-3 py-2.5 rounded-xl hover:bg-slate-100 transition"
+                >
+                  Complaints / Enquiries
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('incoming-requests-section')}
+                  className="text-left px-3 py-2.5 rounded-xl hover:bg-slate-100 transition"
+                >
+                  Incoming Requests ({bookings.length})
+                </button>
+                {!isVerified && (
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('verification-section')}
+                    className="text-left px-3 py-2.5 rounded-xl text-amber-800 bg-amber-50/70 hover:bg-amber-50 transition"
+                  >
+                    Tutor Verification
+                  </button>
+                )}
+              </div>
+            </nav>
+          )}
         </header>
 
         <main className="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -986,7 +1070,7 @@ function TutorWorkspace({ user, profile }) {
             {!isVerified && (
               <section
                 id="verification-section"
-                className={`rounded-2xl border p-6 ${
+                className={`rounded-2xl border p-6 scroll-mt-20 ${
                   isPending
                     ? 'bg-amber-50/60 border-amber-200'
                     : 'bg-white border-amber-300 shadow-sm'
@@ -1129,7 +1213,10 @@ function TutorWorkspace({ user, profile }) {
             )}
           </div>
 
-          <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 h-fit">
+          <section
+            id="incoming-requests-section"
+            className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 h-fit scroll-mt-20"
+          >
             <h2 className="text-lg font-bold mb-4">
               Incoming Requests ({bookings.length})
             </h2>
