@@ -601,6 +601,72 @@ function ParentWorkspace({ user, profile }) {
                   <div className="space-y-3">
                     {children.map((child) => (
                       <div
+                        key={child.id}
+                        className="flex flex-col sm:flex-row sm:items-center gap-4 border border-slate-200 rounded-xl p-4"
+                      >
+                        {child.avatar_url ? (
+                          <img
+                            src={child.avatar_url}
+                            alt={child.full_name}
+                            className="h-14 w-14 rounded-full object-cover border border-slate-300"
+                          />
+                        ) : (
+                          <div className="h-14 w-14 rounded-full bg-emerald-100 text-emerald-800 font-bold text-lg flex items-center justify-center border border-emerald-200">
+                            {(child.full_name || 'C').charAt(0).toUpperCase()}
+                          </div>
+                        )}
+
+                        <div className="flex-1">
+                          <h3 className="font-bold text-slate-900">
+                            {child.full_name}
+                          </h3>
+                          <p className="text-xs text-slate-600">
+                            Sex:{' '}
+                            <span className="capitalize font-semibold">
+                              {child.sex || 'Not specified'}
+                            </span>{' '}
+                            - Level: {child.grade_level}
+                          </p>
+                          {child.notes && (
+                            <p className="text-xs text-slate-500 mt-1">
+                              {child.notes}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <label className="cursor-pointer px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50">
+                            {updatingChildId === child.id
+                              ? '...'
+                              : child.avatar_url
+                              ? 'Change Photo'
+                              : 'Add Photo'}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleUpdateChildPhoto(child.id, e)}
+                              disabled={updatingChildId === child.id}
+                              className="hidden"
+                            />
+                          </label>
+                          {child.avatar_url && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveChildPhoto(child)}
+                              disabled={updatingChildId === child.id}
+                              className="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-700 text-xs font-medium hover:bg-red-50 disabled:opacity-50"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div
                 id="lesson-requests-section"
                 className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
               >
