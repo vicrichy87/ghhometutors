@@ -11,19 +11,23 @@ function ParentWorkspace({ user, profile }) {
   const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url || '');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
-  const [children, setChildren] = useState([]);
+  const [phone, setPhone] = useState(profile?.phone || '');
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneMessage, setPhoneMessage] = useState('');
+  const [phoneError, setPhoneError] = useState('');
+
   const [bookings, setBookings] = useState([]);
 
-  const [childForm, setChildForm] = useState({
-    full_name: '',
-    sex: '',
-    grade_level: '',
-    notes: '',
+  const [specialRequest, setSpecialRequest] = useState({
+    subject: '',
+    teacher_preference: '',
+    student_level: '',
+    preferred_mode: 'in-person',
+    message: '',
   });
-  const [childPhotoFile, setChildPhotoFile] = useState(null);
-  const [childPhotoPreview, setChildPhotoPreview] = useState('');
-  const [addingChild, setAddingChild] = useState(false);
-  const [updatingChildId, setUpdatingChildId] = useState(null);
+  const [submittingRequest, setSubmittingRequest] = useState(false);
+  const [requestSuccess, setRequestSuccess] = useState('');
+  const [requestError, setRequestError] = useState('');
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -42,14 +46,6 @@ function ParentWorkspace({ user, profile }) {
 
   useEffect(() => {
     async function loadData() {
-      const { data: kids } = await supabase
-        .from('students_managed')
-        .select('*')
-        .eq('parent_id', user.id)
-        .order('created_at', { ascending: false });
-
-      setChildren(kids || []);
-
       const { data: reqs } = await supabase
         .from('booking_requests')
         .select('*')
@@ -145,144 +141,107 @@ function ParentWorkspace({ user, profile }) {
     }
   };
 
-  const handleChildPhotoSelect = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!validateImage(file)) return;
+  const handleSavePhone = async () => {
+    setPhoneMessage('');
+    setPhoneError('');
 
-    setError('');
-    setChildPhotoFile(file);
-    setChildPhotoPreview(URL.createObjectURL(file));
-  };
+    const normalizedPhone = phone.trim();
+    if (!normalizedPhone) {
+      setPhoneError('Please enter a valid phone number.');
+      return;
+    }
 
-  const handleAddChild = async (e) => {
-    e.preventDefault();
-    setAddingChild(true);
-    setMessage('');
-    setError('');
+    setSavingPhone(true);
 
     try {
-      let uploadedChildUrl = null;
+      // Only check for duplicates if the parent actually changed their number
+      if (normalizedPhone !== (profile?.phone || '').trim()) {
+        const { data: phoneTaken, error: phoneCheckError } = await supabase.rpc(
+          'is_phone_registered',
+          { check_phone: normalizedPhone }
+        );
 
-      if (childPhotoFile) {
-        const ext = childPhotoFile.name.split('.').pop();
-        const filePath = `${user.id}/child-${Date.now()}.${ext}`;
+        if (phoneCheckError) throw phoneCheckError;
 
-        const { error: uploadError } = await supabase.storage
-          .from('avatars')
-          .upload(filePath, childPhotoFile, { upsert: true });
-
-        if (uploadError) throw uploadError;
-
-        const { data: publicUrlData } = supabase.storage
-          .from('avatars')
-          .getPublicUrl(filePath);
-
-        uploadedChildUrl = publicUrlData.publicUrl;
+        if (phoneTaken) {
+          setPhoneError('This phone number is already registered to another account.');
+          setSavingPhone(false);
+          return;
+        }
       }
 
-      const { data: inserted, error: insertError } = await supabase
-        .from('students_managed')
-        .insert({
-          parent_id: user.id,
-          full_name: childForm.full_name.trim(),
-          sex: childForm.sex || null,
-          grade_level: childForm.grade_level.trim(),
-          notes: childForm.notes.trim() || null,
-          avatar_url: uploadedChildUrl,
-        })
-        .select()
-        .single();
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ phone: normalizedPhone })
+        .eq('id', user.id);
+
+      if (updateError) throw updateError;
+
+      setPhoneMessage('Phone number updated successfully.');
+    } catch (err) {
+      setPhoneError(err.message || 'Could not update phone number.');
+    } finally {
+      setSavingPhone(false);
+    }
+  };
+
+  const handleSpecialRequestSubmit = async (e) => {
+    e.preventDefault();
+    setRequestSuccess('');
+    setRequestError('');
+
+    if (!specialRequest.subject.trim() && !specialRequest.teacher_preference.trim()) {
+      setRequestError('Please specify a subject or the type of teacher you need.');
+      return;
+    }
+
+    setSubmittingRequest(true);
+
+    try {
+      const details = [
+        specialRequest.subject.trim()
+          ? `Subject Needed: ${specialRequest.subject.trim()}`
+          : null,
+        specialRequest.teacher_preference.trim()
+          ? `Teacher Preference: ${specialRequest.teacher_preference.trim()}`
+          : null,
+        specialRequest.student_level.trim()
+          ? `Student Level: ${specialRequest.student_level.trim()}`
+          : null,
+        `Preferred Mode: ${specialRequest.preferred_mode}`,
+        specialRequest.message.trim()
+          ? `Details: ${specialRequest.message.trim()}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const { error: insertError } = await supabase.from('enquiries').insert({
+        full_name: profile?.full_name || 'Parent',
+        email: profile?.email || user?.email || '',
+        phone: phone.trim() || profile?.phone || null,
+        type: 'enquiry',
+        subject: `Special Request: ${specialRequest.subject.trim() || specialRequest.teacher_preference.trim()}`,
+        message: details,
+        status: 'open',
+      });
 
       if (insertError) throw insertError;
 
-      setChildren((prev) => [inserted, ...prev]);
-      setChildForm({ full_name: '', sex: '', grade_level: '', notes: '' });
-      setChildPhotoFile(null);
-      setChildPhotoPreview('');
-      setMessage('Child profile added.');
-    } catch (err) {
-      setError(err.message || 'Could not add child profile.');
-    } finally {
-      setAddingChild(false);
-    }
-  };
-
-  const handleUpdateChildPhoto = async (childId, e) => {
-    const file = e.target.files?.[0];
-    if (!file || !validateImage(file)) return;
-
-    setUpdatingChildId(childId);
-    setMessage('');
-    setError('');
-
-    try {
-      const ext = file.name.split('.').pop();
-      const filePath = `${user.id}/child-${childId}-${Date.now()}.${ext}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(filePath, file, { upsert: true });
-
-      if (uploadError) throw uploadError;
-
-      const { data: publicUrlData } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(filePath);
-
-      const newUrl = publicUrlData.publicUrl;
-
-      const { error: updateError } = await supabase
-        .from('students_managed')
-        .update({ avatar_url: newUrl })
-        .eq('id', childId)
-        .eq('parent_id', user.id);
-
-      if (updateError) throw updateError;
-
-      setChildren((prev) =>
-        prev.map((c) => (c.id === childId ? { ...c, avatar_url: newUrl } : c))
+      setSpecialRequest({
+        subject: '',
+        teacher_preference: '',
+        student_level: '',
+        preferred_mode: 'in-person',
+        message: '',
+      });
+      setRequestSuccess(
+        'Your special request has been submitted! Our team will review it and match you with a suitable tutor shortly.'
       );
-      setMessage('Child photo updated.');
     } catch (err) {
-      setError(err.message || 'Could not update child photo.');
+      setRequestError(err.message || 'Could not submit your special request.');
     } finally {
-      setUpdatingChildId(null);
-      e.target.value = '';
-    }
-  };
-
-  const handleRemoveChildPhoto = async (child) => {
-    if (!child.avatar_url) return;
-
-    setUpdatingChildId(child.id);
-    setMessage('');
-    setError('');
-
-    try {
-      const marker = '/avatars/';
-      const idx = child.avatar_url.indexOf(marker);
-      if (idx !== -1) {
-        const storagePath = child.avatar_url.slice(idx + marker.length);
-        await supabase.storage.from('avatars').remove([storagePath]);
-      }
-
-      const { error: updateError } = await supabase
-        .from('students_managed')
-        .update({ avatar_url: null })
-        .eq('id', child.id)
-        .eq('parent_id', user.id);
-
-      if (updateError) throw updateError;
-
-      setChildren((prev) =>
-        prev.map((c) => (c.id === child.id ? { ...c, avatar_url: null } : c))
-      );
-      setMessage('Child photo removed.');
-    } catch (err) {
-      setError(err.message || 'Could not remove child photo.');
-    } finally {
-      setUpdatingChildId(null);
+      setSubmittingRequest(false);
     }
   };
 
@@ -460,212 +419,165 @@ function ParentWorkspace({ user, profile }) {
                 </div>
               </div>
             </div>
+
+            {/* Editable Phone Number */}
+            <div className="mt-6 p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <label className="block text-sm font-semibold text-slate-900 mb-1">
+                Phone / WhatsApp Number
+              </label>
+              <p className="text-xs text-slate-500 mb-3">
+                Keep your phone number up to date so tutors and our team can reach you easily.
+              </p>
+              {phoneMessage && (
+                <div className="mb-3 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                  {phoneMessage}
+                </div>
+              )}
+              {phoneError && (
+                <div className="mb-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+                  {phoneError}
+                </div>
+              )}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="tel"
+                  placeholder="e.g. 0240000000"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="flex-1 border border-slate-300 rounded-xl px-3.5 py-2 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                />
+                <button
+                  type="button"
+                  onClick={handleSavePhone}
+                  disabled={savingPhone}
+                  className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 transition disabled:opacity-50 whitespace-nowrap"
+                >
+                  {savingPhone ? 'Saving...' : 'Update Phone'}
+                </button>
+              </div>
+            </div>
           </section>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Add Child Form */}
+            {/* Special Request Form */}
             <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6">
-              <h2 className="text-lg font-bold mb-4">Add a Child</h2>
-              <form onSubmit={handleAddChild} className="space-y-4">
-                <div className="flex items-center gap-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  {childPhotoPreview ? (
-                    <img
-                      src={childPhotoPreview}
-                      alt="Child preview"
-                      className="h-14 w-14 rounded-full object-cover border border-slate-300"
-                    />
-                  ) : (
-                    <div className="h-14 w-14 rounded-full bg-slate-200 text-slate-500 text-xs font-semibold flex items-center justify-center">
-                      Photo
-                    </div>
-                  )}
-                  <div className="flex-1">
-                    <p className="text-xs font-semibold text-slate-700 mb-1">
-                      Child&apos;s Profile Picture (optional)
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <label className="cursor-pointer inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-emerald-800">
-                        {childPhotoPreview ? 'Change' : 'Choose Photo'}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleChildPhotoSelect}
-                          className="hidden"
-                        />
-                      </label>
-                      {childPhotoPreview && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setChildPhotoFile(null);
-                            setChildPhotoPreview('');
-                          }}
-                          className="text-xs text-red-700 font-medium hover:underline"
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
+              <h2 className="text-lg font-bold mb-1">Special Request</h2>
+              <p className="text-xs text-slate-500 mb-4">
+                Need a particular subject or a specific type of teacher? Let us know and we will help find the right match.
+              </p>
 
+              {requestSuccess && (
+                <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                  {requestSuccess}
+                </div>
+              )}
+              {requestError && (
+                <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+                  {requestError}
+                </div>
+              )}
+
+              <form onSubmit={handleSpecialRequestSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Child&apos;s Full Name
+                    Subject Needed *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Ama Mensah"
-                    value={childForm.full_name}
+                    placeholder="e.g. Elective Maths, French, Phonics"
+                    value={specialRequest.subject}
                     onChange={(e) =>
-                      setChildForm((f) => ({ ...f, full_name: e.target.value }))
+                      setSpecialRequest((f) => ({ ...f, subject: e.target.value }))
                     }
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Type of Teacher Preferred
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Female teacher, GES certified, patient with kids"
+                    value={specialRequest.teacher_preference}
+                    onChange={(e) =>
+                      setSpecialRequest((f) => ({
+                        ...f,
+                        teacher_preference: e.target.value,
+                      }))
+                    }
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Sex
-                    </label>
-                    <select
-                      required
-                      value={childForm.sex}
-                      onChange={(e) =>
-                        setChildForm((f) => ({ ...f, sex: e.target.value }))
-                      }
-                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white"
-                    >
-                      <option value="">Select sex</option>
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Class / Level
                     </label>
                     <input
                       type="text"
-                      required
-                      placeholder="e.g. JHS 2"
-                      value={childForm.grade_level}
+                      placeholder="e.g. JHS 2, SHS 1"
+                      value={specialRequest.student_level}
                       onChange={(e) =>
-                        setChildForm((f) => ({
+                        setSpecialRequest((f) => ({
                           ...f,
-                          grade_level: e.target.value,
+                          student_level: e.target.value,
                         }))
                       }
-                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Lesson Format
+                    </label>
+                    <select
+                      value={specialRequest.preferred_mode}
+                      onChange={(e) =>
+                        setSpecialRequest((f) => ({
+                          ...f,
+                          preferred_mode: e.target.value,
+                        }))
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
+                    >
+                      <option value="in-person">In-person / Home</option>
+                      <option value="online">Online</option>
+                      <option value="both">Both</option>
+                    </select>
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Learning Notes (optional)
+                    Additional Details
                   </label>
                   <textarea
-                    rows={2}
-                    placeholder="Subjects needing help, exam goals, etc."
-                    value={childForm.notes}
+                    rows={3}
+                    placeholder="Share preferred days/times, location, exam goals, or any other requirements..."
+                    value={specialRequest.message}
                     onChange={(e) =>
-                      setChildForm((f) => ({ ...f, notes: e.target.value }))
+                      setSpecialRequest((f) => ({ ...f, message: e.target.value }))
                     }
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  disabled={addingChild}
+                  disabled={submittingRequest}
                   className="w-full bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
                 >
-                  {addingChild ? 'Adding...' : 'Add Child'}
+                  {submittingRequest ? 'Submitting...' : 'Submit Special Request'}
                 </button>
               </form>
             </section>
 
-            {/* Managed Children & Bookings */}
+            {/* Lesson Requests */}
             <section className="lg:col-span-7 space-y-6">
-              <div className="bg-white rounded-2xl border border-slate-200 p-6">
-                <h2 className="text-lg font-bold mb-4">
-                  My Children ({children.length})
-                </h2>
-
-                {children.length === 0 ? (
-                  <p className="text-sm text-slate-500">No children added yet.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {children.map((child) => (
-                      <div
-                        key={child.id}
-                        className="flex flex-col sm:flex-row sm:items-center gap-4 border border-slate-200 rounded-xl p-4"
-                      >
-                        {child.avatar_url ? (
-                          <img
-                            src={child.avatar_url}
-                            alt={child.full_name}
-                            className="h-14 w-14 rounded-full object-cover border border-slate-300"
-                          />
-                        ) : (
-                          <div className="h-14 w-14 rounded-full bg-emerald-100 text-emerald-800 font-bold text-lg flex items-center justify-center border border-emerald-200">
-                            {(child.full_name || 'C').charAt(0).toUpperCase()}
-                          </div>
-                        )}
-
-                        <div className="flex-1">
-                          <h3 className="font-bold text-slate-900">
-                            {child.full_name}
-                          </h3>
-                          <p className="text-xs text-slate-600">
-                            Sex:{' '}
-                            <span className="capitalize font-semibold">
-                              {child.sex || 'Not specified'}
-                            </span>{' '}
-                            - Level: {child.grade_level}
-                          </p>
-                          {child.notes && (
-                            <p className="text-xs text-slate-500 mt-1">
-                              {child.notes}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <label className="cursor-pointer px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50">
-                            {updatingChildId === child.id
-                              ? '...'
-                              : child.avatar_url
-                              ? 'Change Photo'
-                              : 'Add Photo'}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => handleUpdateChildPhoto(child.id, e)}
-                              disabled={updatingChildId === child.id}
-                              className="hidden"
-                            />
-                          </label>
-                          {child.avatar_url && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveChildPhoto(child)}
-                              disabled={updatingChildId === child.id}
-                              className="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-700 text-xs font-medium hover:bg-red-50 disabled:opacity-50"
-                            >
-                              Remove
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               <div
                 id="lesson-requests-section"
                 className="bg-white rounded-2xl border border-slate-200 p-6 scroll-mt-20"
