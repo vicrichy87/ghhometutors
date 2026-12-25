@@ -65,7 +65,7 @@ export default function TermsAndConditions() {
             <section className="space-y-2 text-sm text-slate-700 leading-relaxed">
               <h2 className="text-lg font-bold text-slate-900">4. Payments, Subscriptions &amp; Top Tutor Badge</h2>
               <p>
-                Fees for unlocking tutor contact details (GH₵50 one-time or GH₵250/month unlimited access) and the optional Top Tutor badge (GH₵30/month) are billed through Paystack. Payments are non-refundable once the contact details are unlocked or the badge/subscription period has started.
+                Fees for unlocking tutor contact details (GH₵50 one-time or GH₵250/month unlimited access) and the optional Top Tutor badge (GH₵50/month) are billed through Paystack. Payments are non-refundable once the contact details are unlocked or the badge/subscription period has started.
               </p>
             </section>
 
