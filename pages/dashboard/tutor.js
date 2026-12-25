@@ -7,7 +7,7 @@ import ProtectedRoute from '../../components/ProtectedRoute';
 import EnquiryModal from '../../components/EnquiryModal';
 import { supabase } from '../../lib/supabaseClient';
 
-const TOP_TUTOR_FEE_GHS = 30;
+const TOP_TUTOR_FEE_GHS = 50;
 
 const SUBJECT_OPTIONS = [
   'Core Maths',
