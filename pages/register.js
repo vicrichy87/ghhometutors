@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Script from 'next/script';
 import { supabase } from '../lib/supabaseClient';
 
-const TOP_TUTOR_FEE_GHS = 30;
+const TOP_TUTOR_FEE_GHS = 50;
 
 const GHANA_CITIES = [
   'Accra',
@@ -113,6 +113,7 @@ export default function Register() {
         await supabase.from('tutor_profiles').upsert({
           id: newUserId,
           top_tutor_expires_at: expiresAt.toISOString(),
+          is_published: true,
         });
       } catch (err) {
         // Keep registration flowing even if post-signup badge write needs support follow-up
