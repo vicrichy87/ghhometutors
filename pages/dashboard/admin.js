@@ -842,7 +842,7 @@ function AdminConsole({ user, profile }) {
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Tutors who paid GH₵30/month for the Top Tutor badge, with payment and expiry dates.
+                    Tutors who paid GH₵50/month for the Top Tutor badge, with payment and expiry dates.
                   </p>
                 </div>
 
@@ -879,7 +879,7 @@ function AdminConsole({ user, profile }) {
                                 </p>
                               </td>
                               <td className="py-3 pr-4 font-semibold text-slate-900 whitespace-nowrap">
-                                GH₵{Number(tp.amount_ghs || 30).toFixed(0)}
+                                GH₵{Number(tp.amount_ghs || 50).toFixed(0)}
                               </td>
                               <td className="py-3 pr-4 text-slate-700 whitespace-nowrap">
                                 {paidDate
