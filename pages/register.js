@@ -96,6 +96,21 @@ export default function Register() {
 
     const newUserId = data?.user?.id;
 
+    // Send welcome email via Resend API route (non-blocking)
+    try {
+      await fetch('/api/send-welcome', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim(),
+          fullName: fullName.trim(),
+          role,
+        }),
+      });
+    } catch (err) {
+      console.error('Welcome email error:', err);
+    }
+
     // If the tutor paid for the Top Tutor badge, record payment & activate 30-day badge
     if (paystackRef && newUserId && data?.session) {
       try {
